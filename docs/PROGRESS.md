@@ -6,6 +6,12 @@ did not observe.
 
 ---
 
+## 2026-12-28 · Launcher tests that do not depend on the speed of the computer
+
+The first build of the public repository failed in the launcher's Rust tests. Its log needs a sign-in and was not read. On the owner's PC with one processor core, `a_stopped_installation_goes_on_where_it_was`
+failed: it stopped the download after 400 ms, before anything had arrived. It and `cancelling_is_quick_and_the_next_try_continues` now wait for the first bytes (`cancel_when_started`).
+Windows 10, i5-7400: all 121 launcher tests pass on one core, and these two passed 169 of 169 times while the PC was busy. Clippy and format are clean.
+
 ## 2026-12-28 · Open source under GPL-3.0
 
 - `LICENSE` (GPL-3.0, or later), `LICENSE-EXCEPTION.md`, `THIRD_PARTY_NOTICES.md`, licence fields in all manifests, ADR-0060. The public repository starts from one commit of these files; pushing waits until the owner has made it.

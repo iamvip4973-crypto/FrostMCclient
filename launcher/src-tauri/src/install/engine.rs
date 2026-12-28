@@ -429,7 +429,7 @@ pub fn replace(from: &Path, to: &Path) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::test_server::{Reply, Server};
+    use super::super::test_server::{Reply, Server, cancel_when_started};
     use super::*;
 
     struct Fixture {
@@ -600,18 +600,15 @@ mod tests {
     async fn cancelling_is_quick_and_the_next_try_continues() {
         let fixture = Fixture::new();
         let content = body(200_000);
+        // Ten seconds or more, so that stopping within five cannot be the end of the file.
         let file = fixture.serve("big", &content, |reply| {
-            reply.slow(Duration::from_millis(5))
+            reply.slow(Duration::from_millis(50))
         });
-        let stop = fixture.stop.clone();
-        tokio::spawn(async move {
-            tokio::time::sleep(Duration::from_millis(200)).await;
-            stop.cancel();
-        });
-        let started = std::time::Instant::now();
+        let target = fixture.dir.path().join("files/big");
+        let stopped = tokio::spawn(cancel_when_started(target, fixture.stop.clone()));
         let result = fixture.run(std::slice::from_ref(&file)).await;
         assert!(matches!(result, Err(AppError::Cancelled)), "{result:?}");
-        assert!(started.elapsed() < Duration::from_millis(700));
+        assert!(stopped.await.unwrap().elapsed() < Duration::from_secs(5));
         assert!(
             fixture.read("big").is_none(),
             "no half file with a real name"

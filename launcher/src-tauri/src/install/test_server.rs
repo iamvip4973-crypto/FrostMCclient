@@ -3,9 +3,12 @@
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
+
+use tokio_util::sync::CancellationToken;
 
 use super::net::Endpoints;
 
@@ -257,4 +260,27 @@ fn answer(
         }
     }
     stream.flush()
+}
+
+/// Cancels as soon as the unfinished copy of this file has content, and says when that was. A
+/// fixed time would be too early on a slow computer, where nothing has arrived by then.
+pub async fn cancel_when_started(target: PathBuf, stop: CancellationToken) -> Instant {
+    let folder = target.parent().unwrap();
+    let name = target.file_name().unwrap().to_string_lossy();
+    let has_content = |entry: std::fs::DirEntry| {
+        let path = entry.path();
+        let unfinished = entry.file_name().to_string_lossy().into_owned();
+        unfinished.starts_with(&*name)
+            && unfinished.ends_with(".part")
+            && std::fs::metadata(path).is_ok_and(|file| file.len() > 0)
+    };
+    let end = Instant::now() + Duration::from_secs(30);
+    while Instant::now() < end {
+        if std::fs::read_dir(folder).is_ok_and(|files| files.flatten().any(has_content)) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    stop.cancel();
+    Instant::now()
 }

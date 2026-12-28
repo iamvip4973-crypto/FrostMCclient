@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use sha1::{Digest, Sha1};
 
 use super::job::Kind;
-use super::test_server::{Reply, Server};
+use super::test_server::{Reply, Server, cancel_when_started};
 use super::*;
 use crate::instances::{self, InstallState};
 use crate::settings::Settings;
@@ -450,15 +450,11 @@ async fn a_stopped_installation_goes_on_where_it_was() {
         Reply::ok(&body).slow(Duration::from_millis(5)),
     );
     let stop = CancellationToken::new();
-    let later = stop.clone();
-    tokio::spawn(async move {
-        tokio::time::sleep(Duration::from_millis(400)).await;
-        later.cancel();
-    });
+    let jar = world.shared("versions/1.21.11/1.21.11.jar");
+    tokio::spawn(cancel_when_started(jar.clone(), stop.clone()));
     let wish = vanilla();
     let result = world.install_until("a", &wish, None, false, &stop).await;
     assert!(matches!(result, Err(AppError::Cancelled)), "{result:?}");
-    let jar = world.shared("versions/1.21.11/1.21.11.jar");
     assert!(!jar.exists(), "an unfinished file never has the real name");
 
     world.server.set("/client.jar", Reply::ok(&body));
