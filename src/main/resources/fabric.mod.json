@@ -1,0 +1,32 @@
+{
+	"schemaVersion": 1,
+	"id": "frostclient",
+	"version": "${version}",
+	"name": "Frost Client",
+	"description": "Performance focused Minecraft Java client built on Fabric: modules, HUD and profiles, with an optional Rust native core.",
+	"authors": [
+		"Frost Client contributors"
+	],
+	"contact": {
+		"sources": "https://github.com/iamvip4973-crypto/FrostMCclient"
+	},
+	"license": "GPL-3.0-or-later",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"dev.frostclient.client.FrostClient"
+		]
+	},
+	"mixins": [
+		{
+			"config": "frostclient.client.mixins.json",
+			"environment": "client"
+		}
+	],
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"fabric-api": "*",
+		"minecraft": "~1.21.11",
+		"java": ">=21"
+	}
+}

@@ -1,0 +1,11 @@
+[package]
+name = "frost-core-poc"
+license = "GPL-3.0-or-later"
+description = "N0 proof of concept: authoritative game state and fixed-step loop, no JVM."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# Deliberately empty: this crate is the evidence that the engine runs without a JVM.
+[dependencies]

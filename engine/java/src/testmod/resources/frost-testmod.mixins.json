@@ -1,0 +1,10 @@
+{
+	"required": true,
+	"minVersion": "0.8",
+	"package": "dev.frostclient.engine.testmod.mixin",
+	"compatibilityLevel": "JAVA_21",
+	"client": ["FrostWorldMixin"],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

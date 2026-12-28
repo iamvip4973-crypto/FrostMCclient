@@ -1,0 +1,10 @@
+{
+	"schemaVersion": 1,
+	"id": "frost-guest",
+	"version": "1.0.0",
+	"name": "Frost guest",
+	"description": "Lets Minecraft's client run inside Frost, for mods.",
+	"environment": "client",
+	"mixins": ["frost-guest.mixins.json"],
+	"depends": { "minecraft": "26.4.1" }
+}

@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Frost Client benchmark report</title>
+		<meta name="description" content="How Frost Native compares with vanilla Minecraft, Sodium and Horizon: every figure, how it was measured, and where Frost loses." />
+		<meta property="og:title" content="Frost Client benchmark report" />
+		<meta property="og:description" content="How Frost Native compares with vanilla Minecraft, Sodium and Horizon: every figure, how it was measured, and where Frost loses." />
+		<meta name="theme-color" content="#0b1a20" />
+		<link rel="icon" href="icon.svg" type="image/svg+xml" />
+	</head>
+	<body id="top" class="report" style="--ground: #0a1a24">
+		<a class="skip" href="#content">Skip to the content</a>
+		<header class="nav">
+			<a class="brand" href="index.html" aria-label="Frost Client, home"><span data-logo="mark"></span>Frost Client</a>
+			<nav aria-label="Main">
+				<a href="index.html#features">Features</a>
+				<a href="index.html#benchmarks">Benchmarks</a>
+				<a href="index.html#status">Status</a>
+				<a href="index.html#roadmap">Roadmap</a>
+				<a class="strong" href="benchmarks.html" aria-current="page">Full report</a>
+			</nav>
+		</header>
+		<main id="content">
+			<section class="title">
+				<canvas class="strip" data-scene="icebergs" aria-hidden="true"></canvas>
+				<div class="wrap">
+					<h1>Frost Native benchmark report</h1>
+					<p class="lead">
+						In our newest series Frost Native drew 1.7 times as many frames as Horizon, and its slowest frames were faster too. Horizon needs less than half
+						the CPU and less memory, and shows terrain sooner after a teleport. In the series before, an older build of Frost drew 2.5 times as many frames as vanilla
+						Minecraft and 1.9 times as many as Sodium.
+					</p>
+					<p>Measured on 26 to 28 December 2026 with Minecraft 26.4.1 at render distance 12, on one PC. Every table compares only programs that were measured in turns.</p>
+				</div>
+			</section>
+			<section>
+				<div class="wrap">
+					<h2>Newest series: Frost and Horizon</h2>
+					<p>27 December, 23:48, to 28 December, 00:41. Mean of four launches over four scenes, with the 95% confidence interval. The best of each row is marked. Frost’s figures include the server that runs its worlds.</p>
+					<div class="scroll" tabindex="0" role="region" aria-label="Averages of the newest series"><table id="averages-newest"></table></div>
+					<p>
+						<strong>The last column is not the same work.</strong> Frost’s own world server is new, off by default, and lacks parts of the game. In the first round its worlds
+						had 37, 69, 52 and 7 creatures and things in the four scenes, those of Minecraft’s server 171, 112, 126 and 42. It sent about 570 chunks, Minecraft’s about 630.
+						How much of the difference comes from that was not measured. The fair comparison is Horizon with Frost Native.
+					</p>
+
+					<h2 class="part-title">What changed since the older build</h2>
+					<p>
+						On the evening of 26 December we measured Frost before and after our work on memory and slow frames, in turns, four launches each. The world’s server now gives way to
+						the game, only one frame at a time waits for the graphics card, and memory is used more sparingly. The CPU did not get better.
+					</p>
+					<div class="scroll" tabindex="0" role="region" aria-label="Frost before and after"><table id="averages-progress"></table></div>
+					<p>
+						With VSync on at 60 Hz, as Frost is set at first, the 1% low went from 28 to 45 FPS, memory from 2,131 to 1,397 MB and CPU from 51% to 58% (three launches each,
+						village and forest).
+					</p>
+				</div>
+			</section>
+			<section>
+				<div class="wrap">
+					<h2>Against vanilla and Sodium</h2>
+					<p>26 December, with the older build of Frost. Mean of four launches over four scenes, with the 95% confidence interval. The best of each row is marked. Frost’s figures include the Minecraft server that runs its worlds.</p>
+					<div class="scroll" tabindex="0" role="region" aria-label="All averages"><table id="averages"></table></div>
+				</div>
+			</section>
+			<section class="spires">
+				<div class="wrap">
+					<h2>Average FPS in each scene</h2>
+					<p>From the same series of 26 December. Frost leads in all four. Horizon comes closest over the village, where Frost is 1.4 times as fast.</p>
+					<div id="scenes"></div>
+					<p class="key"><span><u></u>one launch</span><span><b></b>95% confidence interval</span><span>Higher is better. Each chart has its own scale.</span></p>
+				</div>
+			</section>
+			<section>
+				<div class="wrap">
+					<h2>Every frame we recorded</h2>
+					<p class="lead">All 128 flights of both series are here, 235,661 frames. Choose a series, a scene and a launch. Point at a chart to read a frame.
+						Frames longer than 33 ms, over all 16 flights of each program. Newest series: Horizon 7, Frost 0 with either server. 26 December: vanilla 401, Sodium 363,
+						Sodium + 5 mods 329, Horizon 8, Frost 35.</p>
+					<div id="flight"></div>
+				</div>
+			</section>
+			<section class="dawn">
+				<div class="wrap">
+					<h2>What to be careful about</h2>
+					<ul class="care">
+						<li><strong>The median flatters Frost.</strong> On 26 December many of its frames took 2 to 4 ms and then one took 10 to 14. The average FPS counts all of them and is the fairer number.</li>
+						<li><strong>Terrain comes late.</strong> After a teleport Frost with Minecraft’s server is slower than Horizon, and on 26 December it was the slowest of the five. In those flights some terrain in view was still waiting to be built.</li>
+						<li><strong>One frame of 0.42 seconds.</strong> It happened on 26 December in one of Frost’s flights over the village, and we do not know why. It is in the charts above.</li>
+						<li><strong>Frost does not draw everything Minecraft does.</strong> We compared pictures of the same places, and nothing missing stood out in these four scenes.</li>
+						<li><strong>We threw away our first series.</strong> It showed Frost at 223 FPS, but Frost was drawing less haze, fewer clouds and fewer distant creatures than Minecraft. We added them and measured all five programs again.</li>
+						<li><strong>We measured ourselves.</strong> Nobody else has repeated this yet.</li>
+					</ul>
+				</div>
+			</section>
+			<section>
+				<div class="wrap split">
+					<div>
+						<h2>How we measured</h2>
+						<dl>
+							<dt>PC</dt><dd>Intel i5-7400 with 4 cores, Intel HD Graphics 630, 16 GB, Windows 10 22H2</dd>
+							<dt>Game</dt><dd>Minecraft 26.4.1 for all five, the same seed, a new world in every launch</dd>
+							<dt>Vanilla</dt><dd>On Fabric Loader with only the small mod that flies and records</dd>
+							<dt>Sodium</dt><dd>The same with Sodium 0.9.4</dd>
+							<dt>Sodium + 5 mods</dt><dd>Also Lithium 0.27.1, FerriteCore 9.0.0, ImmediatelyFast 1.18.0, Entity Culling 1.12.3 and Fabric API 0.170.1</dd>
+							<dt>Horizon</dt><dd>Built by us from unchanged source, commit 23f0a20</dd>
+							<dt>Frost Native</dt><dd>On 26 December commit 442cb00, in the newest series the build of 27 December</dd>
+							<dt>Frost’s own server</dt><dd>Measured as a program of its own, so that it could be counted like Minecraft’s. In the game it runs inside Frost</dd>
+							<dt>Java</dt><dd>JDK 25.0.2 with a 2 GB heap and the options of the official launcher</dd>
+							<dt>Picture</dt><dd>Vulkan for all five, 1280×720 window, no VSync, no FPS limit, render and simulation distance 12, Fancy graphics</dd>
+							<dt>Flights</dt><dd>Four places, 12 seconds each at 16 blocks a second, after the terrain around the start had loaded</dd>
+							<dt>Order</dt><dd>Four launches of each program, rotating. Runs in which other programs used more than 20% of the CPU are repeated. In the newest series that happened to two launches of Frost with its own server</dd>
+							<dt>1% low</dt><dd>The average of the slowest 1% of frames, as FPS</dd>
+						</dl>
+						<p><a id="raw" href="#raw">Figures of the 80 flights of 26 December (JSON)</a><br /><a id="raw-newest" href="#raw">Figures of the 48 newest flights (JSON)</a></p>
+					</div>
+					<div>
+						<h2>What Java mods cost Frost</h2>
+						<p>Fabric API and a test mod of ours, in a hidden copy of Minecraft beside Frost, with the older build of 26 December. Three launches with mods, two without.</p>
+						<div class="scroll"><table id="mods"></table></div>
+						<p>So few launches cannot show a difference in FPS. The cost is CPU and about 750 MB of memory. Mods that draw a lot, NeoForge and Forge were not measured.</p>
+
+						<h2>Not measured</h2>
+						<p>Other PCs and graphics cards, other render distances, vanilla and Sodium next to the newest Frost, full screen, long sessions, many creatures, other people’s servers, and other clients such as Lunar or Badlion.</p>
+					</div>
+				</div>
+			</section>
+		</main>
+		<footer>
+			<canvas class="strip tall" data-scene="eclipse" data-with-logo aria-hidden="true"></canvas>
+			<div class="wrap">
+				<nav aria-label="Footer">
+					<a href="index.html">Home</a>
+					<a href="benchmarks.html">Benchmark report</a>
+					<a href="index.html#status">What works today</a>
+				</nav>
+				<button type="button" class="button" id="motion">Pause animations</button>
+				<p>
+					Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft. Minecraft is a trademark of Microsoft.
+					Sodium, Horizon and the mods named here belong to their authors, who have nothing to do with this site.
+				</p>
+			</div>
+		</footer>
+		<noscript><p class="wrap">The charts and landscapes on this site need JavaScript.</p></noscript>
+		<script type="module" src="/src/main.ts"></script>
+	</body>
+</html>

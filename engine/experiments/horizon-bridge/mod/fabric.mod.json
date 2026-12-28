@@ -1,0 +1,14 @@
+{
+	"schemaVersion": 1,
+	"id": "frost-horizon-probe",
+	"version": "1.0.0",
+	"name": "Frost probe for Horizon",
+	"environment": "client",
+	"entrypoints": {
+		"main": ["dev.frostclient.engine.horizonprobe.HorizonProbe"]
+	},
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"frost-engine": "*"
+	}
+}

@@ -1,0 +1,11 @@
+[package]
+name = "frost-world"
+license = "GPL-3.0-or-later"
+description = "Frost World: block table, chunk storage and light. No game, network or graphics code."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde_json = "1.0"

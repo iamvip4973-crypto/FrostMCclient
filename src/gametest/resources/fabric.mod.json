@@ -1,0 +1,21 @@
+{
+	"schemaVersion": 1,
+	"id": "frostclient-gametest",
+	"version": "1.0.0",
+	"name": "Frost Client game tests",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"dev.frostclient.gametest.FrostPerfProbe"
+		],
+		"fabric-client-gametest": [
+			"dev.frostclient.gametest.FrostClientGameTest"
+		]
+	},
+	"depends": {
+		"fabric-api": "*"
+	},
+	"recommends": {
+		"frostclient": "*"
+	}
+}

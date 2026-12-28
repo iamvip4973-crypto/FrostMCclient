@@ -1,0 +1,9 @@
+option.LOOK=Look
+option.LOOK.comment=How the finished picture is coloured.
+value.LOOK.0=Plain
+value.LOOK.1=Warm
+option.SHADOW_LIGHT=Light in the shade
+option.shadowDistance=Distance of shadows
+screen.SHADOWS=Shadows
+profile.LOW=Low
+profile.HIGH=High

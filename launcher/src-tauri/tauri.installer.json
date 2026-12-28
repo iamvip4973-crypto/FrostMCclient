@@ -1,0 +1,10 @@
+{
+	"bundle": {
+		"active": true,
+		"targets": ["nsis"],
+		"publisher": "Frost Client",
+		"shortDescription": "Launcher of Frost Client",
+		"resources": { "../../release/THIRD_PARTY_LICENSES.txt": "THIRD_PARTY_LICENSES.txt" },
+		"windows": { "nsis": { "installMode": "currentUser", "installerIcon": "icons/icon.ico", "installerHooks": "installer.nsh" } }
+	}
+}

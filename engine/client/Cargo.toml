@@ -1,0 +1,46 @@
+[package]
+name = "frost-client"
+license = "GPL-3.0-or-later"
+description = "Frost Client: window, input and the game loop."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+frost-core-poc = { path = "../core" }
+frost-assets = { path = "../assets" }
+frost-physics = { path = "../physics" }
+frost-discover = { path = "../discover" }
+frost-net = { path = "../net" }
+frost-resolver = { path = "../resolver" }
+frost-server = { path = "../server" }
+frost-render = { path = "../render" }
+frost-shaders = { path = "../shaders" }
+frost-world = { path = "../world" }
+glam = "0.34"
+png = "0.18"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+winit = { version = "0.30", features = ["serde"] }
+ab_glyph = "0.2"
+unicode-bidi = "0.3.18"
+flate2 = "1.1"
+kira = { version = "0.12.6", default-features = false, features = ["cpal", "ogg", "vorbis"] }
+image-webp = "0.2.5"
+zip = { version = "9.10", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+sha1 = "0.11.0"
+base64 = "0.23.1"
+ureq = { version = "3.6.0", default-features = false, features = ["native-tls-no-default"] }
+arboard = { version = "3.7", default-features = false }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = [
+    "Win32_Foundation",
+    "Win32_NetworkManagement_Dns",
+    "Win32_System_ProcessStatus",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }

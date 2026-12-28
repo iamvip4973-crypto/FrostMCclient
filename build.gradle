@@ -1,0 +1,241 @@
+// Frost Client build script.
+//
+// Layout (see docs/ARCHITECTURE.md):
+//   src/main      - platform code with no Minecraft dependency (native bridge, fallbacks)
+//   src/client    - Fabric client entrypoint and anything touching Minecraft classes
+//   src/test      - JUnit tests for src/main (run by `./gradlew test` / `build`)
+//   src/gametest  - Fabric client game tests (run by `./gradlew runClientGameTest`)
+//   src/bench     - JMH benchmarks, Java against Rust (run by `./gradlew frostBench`)
+//   native/       - Rust native core, built by Cargo and bundled into the jar
+
+plugins {
+	id 'net.fabricmc.fabric-loom-remap' version "${loom_version}"
+}
+
+version = project.mod_version
+group = project.maven_group
+
+base {
+	archivesName = project.archives_base_name
+}
+
+// ---------------------------------------------------------------------------
+// Rust native core
+// ---------------------------------------------------------------------------
+
+def nativeMode = providers.gradleProperty('frostNative').getOrElse('auto')
+if (!(nativeMode in ['auto', 'require', 'skip'])) {
+	throw new GradleException("frostNative must be one of auto, require, skip (got '${nativeMode}')")
+}
+
+// Must match dev.frostclient.nativebridge.NativePlatform#classifier().
+static String hostClassifier() {
+	String os = System.getProperty('os.name').toLowerCase(Locale.ROOT)
+	String arch = System.getProperty('os.arch').toLowerCase(Locale.ROOT)
+	String osPart = os.startsWith('windows') ? 'windows'
+			: (os.startsWith('mac') || os.startsWith('darwin')) ? 'macos'
+			: os.startsWith('linux') ? 'linux' : 'unknown'
+	String archPart = (arch in ['amd64', 'x86_64', 'x64']) ? 'x86_64'
+			: (arch in ['aarch64', 'arm64']) ? 'aarch64' : 'unknown'
+	return "${osPart}-${archPart}"
+}
+
+// Locate cargo without spawning a process, so a missing toolchain is not an error in `auto` mode.
+static File findCargo(String path, String home) {
+	String exe = System.getProperty('os.name').toLowerCase(Locale.ROOT).startsWith('windows') ? 'cargo.exe' : 'cargo'
+	List<String> dirs = (path ?: '').split(File.pathSeparator).toList()
+	dirs.add(new File(home, '.cargo/bin').path)
+	return dirs.findResult { String dir ->
+		File candidate = new File(dir, exe)
+		candidate.isFile() && candidate.canExecute() ? candidate : null
+	} as File
+}
+
+def nativeLibFile = System.mapLibraryName('frost_native')
+def nativeClassifier = hostClassifier()
+def cargoExe = nativeMode == 'skip' ? null : findCargo(
+		providers.environmentVariable('PATH').getOrElse(''),
+		providers.systemProperty('user.home').get())
+
+def buildNativeLib = false
+if (nativeMode == 'require' && cargoExe == null) {
+	throw new GradleException('frostNative=require but cargo was not found on PATH or in ~/.cargo/bin. See README.md#prerequisites.')
+} else if (nativeMode == 'auto' && cargoExe == null) {
+	logger.warn('[frost] cargo not found: building a Java-only jar. The client will run in Java fallback mode. Pass -PfrostNative=skip to silence this warning.')
+} else if (nativeMode != 'skip') {
+	buildNativeLib = true
+}
+
+def cargoBuild = tasks.register('cargoBuild', Exec) {
+	group = 'frost'
+	description = 'Builds the Rust native core (native/) in release mode.'
+	enabled = buildNativeLib
+	workingDir = file('native')
+	executable = cargoExe?.absolutePath ?: 'cargo'
+	args 'build', '--release', '--locked'
+	inputs.dir('native/src')
+	inputs.files('native/Cargo.toml', 'native/Cargo.lock', 'native/rust-toolchain.toml')
+			.withPropertyName('cargoManifests')
+	outputs.file("native/target/release/${nativeLibFile}")
+}
+
+def cargoTest = tasks.register('cargoTest', Exec) {
+	group = 'verification'
+	description = 'Runs the Rust native core unit tests (cargo test).'
+	enabled = buildNativeLib
+	workingDir = file('native')
+	executable = cargoExe?.absolutePath ?: 'cargo'
+	args 'test', '--locked'
+}
+
+tasks.named('check') {
+	dependsOn cargoTest
+}
+
+// ---------------------------------------------------------------------------
+// Fabric
+// ---------------------------------------------------------------------------
+
+// '' = the normal single-launch game test. 'write', then 'read', then 'corrupt' share one run
+// directory across launches, to verify persistence over real restarts.
+def gameTestPhase = providers.gradleProperty('frostPhase').getOrElse('')
+
+loom {
+	splitEnvironmentSourceSets()
+
+	mods {
+		'frostclient' {
+			sourceSet sourceSets.main
+			sourceSet sourceSets.client
+		}
+	}
+
+	runs.configureEach {
+		// Lets the client game test assert that the native core loaded when CI demands it.
+		vmArg "-Dfrost.native.required=${nativeMode == 'require'}"
+	}
+
+	runs.matching { it.name == 'clientGameTest' }.configureEach {
+		// Fabric's documented workaround: on CI runners the game test network synchronizer
+		// can stall integrated-server world loading (observed: spawn area stuck at 16%).
+		vmArg '-Dfabric.client.gametest.disableNetworkSynchronizer=true'
+		// Multi-launch runtime verification, see FrostRestartGameTest.
+		vmArg "-Dfrost.gametest.phase=${gameTestPhase}"
+	}
+}
+
+fabricApi {
+	configureTests {
+		createSourceSet = true
+		modId = 'frostclient-gametest'
+		// Server-side vanilla game tests are not used yet; only client game tests.
+		enableGameTests = false
+		enableClientGameTests = true
+		// Deliberately left at the default (false). Accepting the Minecraft EULA is the
+		// project owner's decision; client game tests use an integrated server and do not need it.
+		eula = false
+	}
+}
+
+// Frame time measurement (`./gradlew runFrostPerf`), see FrostPerfProbe. Needs a save called
+// 'New World' in build/run/frostPerf/saves; -PfrostPerfBaseline=true leaves Frost out.
+def perfBaseline = providers.gradleProperty('frostPerfBaseline').getOrElse('false') == 'true'
+loom.runs {
+	frostPerf {
+		client()
+		source sourceSets.gametest
+		runDir 'build/run/frostPerf'
+		vmArg '-Dfrost.perf=true'
+		if (perfBaseline) {
+			vmArg '-Dfabric.debug.disableModIds=frostclient'
+		}
+		programArgs '--quickPlaySingleplayer', 'New World', '--width', '1280', '--height', '720'
+	}
+}
+
+if (gameTestPhase in ['read', 'corrupt', 'boot']) {
+	tasks.matching { it.name == 'deleteGameTestRunDir' }.configureEach { enabled = false }
+}
+
+repositories {
+	// Loom adds the Fabric and Mojang repositories itself.
+	mavenCentral()
+}
+
+sourceSets {
+	// Not part of `build` or the jar. Needs no Minecraft, only the code in src/main.
+	bench {
+		compileClasspath += sourceSets.main.output
+		runtimeClasspath += sourceSets.main.output
+	}
+}
+
+dependencies {
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	mappings loom.officialMojangMappings()
+	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+
+	testImplementation platform("org.junit:junit-bom:${project.junit_version}")
+	testImplementation 'org.junit.jupiter:junit-jupiter'
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+
+	benchImplementation "org.openjdk.jmh:jmh-core:${project.jmh_version}"
+	benchAnnotationProcessor "org.openjdk.jmh:jmh-generator-annprocess:${project.jmh_version}"
+	// Provided by Minecraft in the game.
+	benchRuntimeOnly "org.slf4j:slf4j-nop:2.0.17"
+}
+
+// `./gradlew frostBench -PfrostNative=require "-PfrostBenchJava=C:\path\to\java.exe"`
+// Use the Java the game uses (21): newer ones sort faster and would give other results.
+// -PfrostBenchArgs passes JMH options, for example a benchmark name.
+tasks.register('frostBench', JavaExec) {
+	group = 'frost'
+	description = 'Compares the Java and Rust implementations of Frost Core with JMH.'
+	classpath = sourceSets.bench.runtimeClasspath
+	mainClass = 'org.openjdk.jmh.Main'
+	def java = providers.gradleProperty('frostBenchJava').getOrNull()
+	if (java != null) {
+		executable = java
+	}
+	args providers.gradleProperty('frostBenchArgs').getOrElse('').split(' ').findAll { !it.isEmpty() }
+	args '-prof', 'gc', '-rf', 'json', '-rff', layout.buildDirectory.file('frost-bench.json').get().asFile.path
+}
+
+processResources {
+	def version = project.version
+	inputs.property 'version', version
+
+	filesMatching('fabric.mod.json') {
+		expand 'version': version
+	}
+
+	if (buildNativeLib) {
+		dependsOn cargoBuild
+		// Bundled at natives/<os>-<arch>/<library>, which is where NativeLoader looks.
+		from(file("native/target/release/${nativeLibFile}")) {
+			into "natives/${nativeClassifier}"
+		}
+	}
+}
+
+test {
+	useJUnitPlatform()
+	systemProperty 'frost.test.requireNative', nativeMode == 'require'
+	testLogging {
+		events 'passed', 'skipped', 'failed'
+		exceptionFormat 'full'
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = 21
+	it.options.encoding = 'UTF-8'
+	it.options.compilerArgs.addAll(['-Xlint:all', '-Xlint:-processing', '-Xlint:-serial'])
+}
+
+java {
+	withSourcesJar()
+	sourceCompatibility = JavaVersion.VERSION_21
+	targetCompatibility = JavaVersion.VERSION_21
+}

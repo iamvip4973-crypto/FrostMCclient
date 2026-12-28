@@ -1,0 +1,540 @@
+/* Shape: square corners everywhere. Only the main action on a page has its top left and
+   bottom right corners chipped off, like a piece of ice. */
+
+.button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	height: 32px;
+	padding: 0 14px;
+	border: 1px solid var(--line);
+	background: var(--raised);
+	font-weight: 500;
+	white-space: nowrap;
+	transition: background var(--fast), color var(--fast), border-color var(--fast);
+}
+.button:hover {
+	background: var(--raised-hover);
+}
+.button:active {
+	background: var(--panel);
+}
+.button.primary {
+	border: 0;
+	background: var(--ice);
+	color: var(--on-ice);
+	font-weight: 600;
+	clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+}
+.button.primary:hover {
+	background: var(--ice-bright);
+}
+/* clip-path hides an outside outline, so the focus ring goes inside. */
+.button.primary:focus-visible,
+.play:focus-visible {
+	outline-color: var(--on-ice);
+	outline-offset: -5px;
+}
+.button.quiet {
+	border-color: transparent;
+	background: none;
+	color: var(--ice);
+	padding: 0 8px;
+}
+.button.quiet:hover {
+	background: var(--raised);
+}
+.button.danger {
+	color: var(--danger);
+}
+.button.danger:hover {
+	border-color: var(--danger-deep);
+	background: var(--danger-deep);
+	color: var(--text);
+}
+.button.big {
+	height: 44px;
+	padding: 0 22px;
+	font: 600 15px var(--display);
+}
+.button:disabled {
+	background: none;
+	border: 1px solid var(--line);
+	color: var(--faint);
+	clip-path: none;
+}
+.buttons {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.icon-button {
+	display: grid;
+	place-items: center;
+	width: 28px;
+	height: 28px;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--muted);
+	flex: none;
+}
+.icon-button:hover {
+	background: var(--raised-hover);
+	color: var(--text);
+}
+
+.text,
+.search,
+.select {
+	height: 32px;
+	border: 1px solid var(--line);
+	background: var(--panel);
+	transition: border-color var(--fast);
+}
+.text:hover,
+.search:hover,
+.select:hover {
+	border-color: var(--line-strong);
+}
+.text {
+	width: 100%;
+	padding: 0 10px;
+	user-select: text;
+}
+.text.code {
+	font-family: var(--code);
+	font-size: var(--small);
+}
+.text[aria-invalid='true'] {
+	border-color: var(--danger);
+}
+.search {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex: 1;
+	min-width: 140px;
+	padding: 0 10px;
+	color: var(--faint);
+}
+.search:focus-within {
+	border-color: var(--ice);
+}
+.search input {
+	flex: 1;
+	min-width: 0;
+	border: 0;
+	outline: 0;
+	background: none;
+	color: var(--text);
+}
+::placeholder {
+	color: var(--faint);
+}
+
+.select,
+.select::picker(select) {
+	appearance: base-select;
+}
+.select {
+	display: inline-flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 0 10px;
+	border-radius: 0;
+	min-width: 120px;
+	max-width: 100%;
+	white-space: nowrap;
+	overflow: hidden;
+}
+.select::picker-icon {
+	content: '';
+	width: 8px;
+	height: 5px;
+	background: var(--muted);
+	clip-path: polygon(0 0, 100% 0, 50% 100%);
+	flex: none;
+}
+.select::picker(select) {
+	max-height: 280px;
+	margin-block: 4px;
+	padding: 4px;
+	border: 1px solid var(--line-strong);
+	border-radius: 0;
+	background: var(--raised);
+	scrollbar-width: thin;
+	scrollbar-color: var(--line-strong) transparent;
+}
+.select option {
+	padding: 6px 10px;
+	gap: 8px;
+	color: var(--text);
+	font: 400 14px/1.45 var(--body);
+}
+.select option::checkmark {
+	color: var(--ice);
+}
+.select option:hover,
+.select option:focus-visible {
+	outline: 0;
+	background: var(--ice-deep);
+}
+.select option:disabled {
+	color: var(--faint);
+	background: none;
+}
+
+.switch {
+	width: 40px;
+	height: 22px;
+	padding: 3px;
+	border: 1px solid var(--line-strong);
+	background: var(--panel);
+	transition: background var(--fast), border-color var(--fast);
+}
+.switch span {
+	display: block;
+	width: 14px;
+	height: 14px;
+	background: var(--faint);
+	transition: translate var(--fast), background var(--fast);
+}
+.switch[aria-checked='true'] {
+	border-color: var(--ice);
+	background: var(--ice-deep);
+}
+.switch[aria-checked='true'] span {
+	translate: 18px 0;
+	background: var(--ice);
+}
+.switch:disabled {
+	opacity: 0.5;
+}
+
+input[type='radio'],
+input[type='checkbox'] {
+	appearance: none;
+	flex: none;
+	width: 14px;
+	height: 14px;
+	margin: 0;
+	border: 1px solid var(--line-strong);
+	background: var(--panel);
+}
+input[type='radio']:checked,
+input[type='checkbox']:checked {
+	border-color: var(--ice);
+	background: var(--ice) content-box;
+	padding: 2px;
+}
+/* A diamond, so one-of-many choices never look like checkboxes. */
+input[type='radio'] {
+	width: 12px;
+	height: 12px;
+	margin: 1px;
+	rotate: 45deg;
+}
+
+.field {
+	display: grid;
+	grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+	gap: 6px 24px;
+	align-items: start;
+}
+.field-label {
+	padding-top: 6px;
+}
+.field-label label {
+	font-weight: 500;
+}
+.field-label p {
+	margin-top: 2px;
+	color: var(--muted);
+	font-size: var(--small);
+}
+.field-control {
+	min-height: 32px;
+	display: grid;
+	align-content: center;
+	justify-items: start;
+}
+.field-control > .select {
+	width: 100%;
+}
+.field-error {
+	color: var(--danger);
+}
+.field-error:not(:empty) {
+	margin-top: 4px;
+}
+
+.segments {
+	display: flex;
+	padding: 3px;
+	border: 1px solid var(--line);
+	background: var(--bg);
+}
+.segments label {
+	padding: 3px 12px;
+	color: var(--muted);
+	font-weight: 500;
+	white-space: nowrap;
+	transition: background var(--fast), color var(--fast);
+}
+.segments label:hover {
+	color: var(--text);
+}
+.segments label:has(:checked) {
+	background: var(--ice-deep);
+	color: var(--ice-bright);
+}
+.segments label:has(:focus-visible) {
+	outline: 2px solid var(--ice);
+}
+
+.memory {
+	display: grid;
+	grid-template-columns: 1fr auto;
+	align-items: center;
+	gap: 2px 14px;
+	width: 100%;
+}
+.memory output {
+	min-width: 58px;
+	text-align: right;
+	font: 600 15px var(--display);
+}
+.memory p {
+	grid-column: 1 / -1;
+	color: var(--muted);
+	font-size: var(--small);
+}
+.memory.risky p {
+	color: var(--warning);
+}
+.memory input {
+	--track: var(--ice);
+	appearance: none;
+	width: 100%;
+	height: 24px;
+	margin: 0;
+	background: none;
+}
+.memory.risky input {
+	--track: var(--warning);
+}
+.memory input::-webkit-slider-runnable-track {
+	height: 8px;
+	background: linear-gradient(to right, var(--track) var(--fill), var(--line) var(--fill));
+}
+.memory input::-webkit-slider-thumb {
+	appearance: none;
+	width: 10px;
+	height: 20px;
+	margin-top: -6px;
+	background: var(--text);
+	border: 0;
+}
+
+.tag {
+	padding: 1px 7px;
+	background: var(--ice-deep);
+	color: var(--ice-bright);
+	font-size: var(--small);
+	font-weight: 500;
+	white-space: nowrap;
+}
+
+.tabs {
+	display: flex;
+	gap: 4px;
+}
+.tabs button {
+	height: 32px;
+	padding: 0 12px;
+	border: 0;
+	border-bottom: 2px solid transparent;
+	background: none;
+	color: var(--muted);
+	font-weight: 500;
+}
+.tabs button:hover {
+	color: var(--text);
+}
+.tabs button[aria-selected='true'] {
+	border-color: var(--ice);
+	color: var(--text);
+}
+
+.toolbar {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+table {
+	width: 100%;
+	border-collapse: collapse;
+}
+th,
+td {
+	padding: 8px 12px 8px 0;
+	text-align: left;
+	border-bottom: 1px solid var(--line);
+}
+th {
+	color: var(--muted);
+	font-size: var(--small);
+	font-weight: 500;
+}
+.number {
+	text-align: right;
+	padding-right: 0;
+}
+
+.empty {
+	display: grid;
+	justify-items: center;
+	align-content: center;
+	gap: 8px;
+	flex: 1;
+	padding: 32px 16px;
+	text-align: center;
+}
+.empty h2 {
+	margin-top: 12px;
+	font-size: 22px;
+}
+.empty p {
+	max-width: 400px;
+	color: var(--muted);
+}
+.empty .button {
+	margin-top: 10px;
+}
+
+.dialog {
+	width: min(620px, calc(100vw - 48px));
+	max-height: calc(100vh - 64px);
+	padding: 0;
+	border: 1px solid var(--line-strong);
+	background: var(--bg);
+	color: var(--text);
+	overflow: hidden;
+}
+.dialog.narrow {
+	width: min(440px, calc(100vw - 48px));
+}
+.dialog.wide {
+	width: min(980px, calc(100vw - 48px));
+}
+.dialog[open] {
+	display: flex;
+	flex-direction: column;
+	animation: dialog-in 130ms ease-out;
+}
+.dialog::backdrop {
+	background: rgb(6 9 11 / 72%);
+}
+@keyframes dialog-in {
+	from {
+		opacity: 0;
+		translate: 0 8px;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	:root:not([data-motion='off']) .dialog[open] {
+		animation: none;
+	}
+}
+:root[data-motion='on'] .dialog[open] {
+	animation: none;
+}
+.dialog > header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 12px 12px 12px 20px;
+	border-bottom: 1px solid var(--line);
+}
+.dialog > header h2 {
+	font-size: 20px;
+	overflow-wrap: anywhere;
+}
+.dialog form {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+}
+.dialog-body {
+	display: grid;
+	gap: 14px;
+	padding: 18px 20px;
+	overflow-y: auto;
+}
+.dialog footer {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+	padding: 12px 20px;
+	border-top: 1px solid var(--line);
+}
+.check {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.toasts {
+	position: fixed;
+	right: 16px;
+	bottom: 16px;
+	z-index: 20;
+	display: grid;
+	gap: 8px;
+	width: min(380px, calc(100vw - 32px));
+}
+.toast {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	padding: 8px 8px 8px 14px;
+	border: 1px solid var(--line-strong);
+	border-left: 3px solid var(--ice);
+	background: var(--raised);
+}
+.toast span {
+	flex: 1;
+	padding: 4px 0;
+	overflow-wrap: anywhere;
+}
+.toast.error {
+	border-left-color: var(--danger);
+}
+
+progress {
+	appearance: none;
+	display: block;
+	width: 100%;
+	height: 8px;
+	border: 0;
+	background: var(--line);
+}
+progress::-webkit-progress-bar {
+	background: var(--line);
+}
+progress::-webkit-progress-value {
+	background: var(--ice);
+}
+/* Work without a measurable amount: a still pattern, not an invented percentage. */
+progress:indeterminate {
+	background: repeating-linear-gradient(90deg, var(--ice-deep) 0 8px, var(--line) 8px 16px);
+}
+progress:indeterminate::-webkit-progress-bar {
+	background: none;
+}

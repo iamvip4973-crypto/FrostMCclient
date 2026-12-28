@@ -1,0 +1,36 @@
+[package]
+name = "frost_native"
+license = "GPL-3.0-or-later"
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.100"
+description = "Frost Client native core, loaded by the Java client over JNI."
+publish = false
+
+[lib]
+# cdylib produces frost_native.dll / libfrost_native.so for System.load().
+# rlib lets `cargo test` exercise the pure-Rust modules directly.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# Safe JNI bindings. 0.22 wraps every native entry point in catch_unwind
+# via EnvUnowned::with_env, so Rust panics never unwind into the JVM.
+jni = "0.22.4"
+
+[target.'cfg(windows)'.dependencies]
+# Verified declarations for five Windows functions (telemetry.rs). 0.61.2 is already in the
+# tree through jni, so this compiles nothing new; looked up on crates.io 2026-12-12.
+windows-sys = { version = "0.61.2", features = [
+    "Win32_Foundation",
+    "Win32_System_ProcessStatus",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+] }
+
+[profile.release]
+# Panics are caught at the JNI boundary (EnvUnowned::with_env), which
+# requires unwinding. Do NOT switch this to "abort": a panic would kill the game.
+panic = "unwind"
+lto = "thin"
+codegen-units = 1
+debug = "line-tables-only"

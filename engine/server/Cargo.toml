@@ -1,0 +1,18 @@
+[package]
+name = "frost-server"
+license = "GPL-3.0-or-later"
+description = "Frost Server: runs worlds on this computer, from the rules in the player's own Minecraft."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+flate2 = "1.1"
+frost-net = { path = "../net" }
+frost-physics = { path = "../physics" }
+frost-world = { path = "../world" }
+glam = "0.34"
+serde_json = "1.0"
+sha2 = "0.11"
+zip = { version = "9.10", default-features = false, features = ["deflate-flate2-zlib-rs"] }

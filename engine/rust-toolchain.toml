@@ -1,0 +1,6 @@
+# Pinned so local builds and CI use the same compiler. Update deliberately
+# and record the change in docs/DECISIONS.md.
+[toolchain]
+channel = "1.100.1"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

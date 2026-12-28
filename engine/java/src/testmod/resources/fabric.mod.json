@@ -1,0 +1,15 @@
+{
+	"schemaVersion": 1,
+	"id": "frost-testmod",
+	"version": "1.0.0",
+	"name": "Frost N0 test mod",
+	"environment": "client",
+	"entrypoints": {
+		"main": ["dev.frostclient.engine.testmod.TestMod"]
+	},
+	"mixins": ["frost-testmod.mixins.json"],
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"frost-engine": "*"
+	}
+}

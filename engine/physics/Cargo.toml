@@ -1,0 +1,12 @@
+[package]
+name = "frost-physics"
+license = "GPL-3.0-or-later"
+description = "Frost Physics: how the player moves and collides."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+frost-world = { path = "../world" }
+glam = "0.34"

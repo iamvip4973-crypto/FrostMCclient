@@ -1,0 +1,248 @@
+# Builds and tests Frost Client on every push and pull request.
+#
+#   build     - Windows x64 (the shipping target): Rust fmt/clippy/tests, then the
+#               Gradle build with the native core required, including the JUnit
+#               tests that load the real DLL over JNI. Uploads the mod jar.
+#   gametest  - Linux under Xvfb: boots the real Minecraft client with Frost loaded,
+#               opens a singleplayer world, and checks the native bridge. Runs twice:
+#               with the Rust core required, and as a Java-only build to prove the
+#               fallback path works in-game.
+#   launcher  - Windows x64: the standalone launcher's lint, tests and release build, with
+#               the mod jar of the build job inside. Its tests that drive the real window
+#               or download Minecraft are run by hand (launcher/e2e).
+#
+#   engine    - Windows x64: Frost Native (engine/), including tests that start a JVM inside Rust.
+#
+# Linux is used for the in-game test only because GitHub's Windows runners have no
+# virtual display; see docs/KNOWN_ISSUES.md.
+
+name: build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Loom 1.19 runs on Java 25; the mod itself targets Java 21 (options.release).
+  GRADLE_JAVA_VERSION: '25'
+
+jobs:
+  build:
+    name: build (windows-x86_64)
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Validate Gradle wrapper
+        uses: gradle/actions/wrapper-validation@v6
+
+      - name: Set up JDK
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ env.GRADLE_JAVA_VERSION }}
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Install pinned Rust toolchain
+        working-directory: native
+        # rustup reads native/rust-toolchain.toml and installs that exact version.
+        run: rustup toolchain install
+
+      - name: Cache Cargo
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            native/target
+          key: cargo-${{ runner.os }}-${{ hashFiles('native/Cargo.lock', 'native/rust-toolchain.toml') }}
+
+      - name: Rust format check
+        working-directory: native
+        run: cargo fmt --check
+
+      - name: Rust lint
+        working-directory: native
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Gradle build (native required)
+        run: ./gradlew build -PfrostNative=require --stacktrace
+
+      - name: Upload mod jar
+        uses: actions/upload-artifact@v7
+        with:
+          name: frost-client-windows-x86_64
+          path: build/libs/*.jar
+          if-no-files-found: error
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: reports-windows
+          path: |
+            build/reports/
+            build/test-results/
+
+  launcher:
+    name: launcher (windows-x86_64)
+    needs: build
+    runs-on: windows-2025
+    defaults:
+      run:
+        working-directory: launcher
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: launcher/package-lock.json
+
+      - name: Install pinned Rust toolchain
+        working-directory: launcher/src-tauri
+        run: rustup toolchain install
+
+      - name: Cache Cargo
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            launcher/src-tauri/target
+          key: cargo-launcher-${{ runner.os }}-${{ hashFiles('launcher/src-tauri/Cargo.lock', 'launcher/src-tauri/rust-toolchain.toml') }}
+
+      - name: Install packages
+        run: npm ci
+
+      - name: Get the mod jar
+        uses: actions/download-artifact@v8
+        with:
+          name: frost-client-windows-x86_64
+          path: build/libs
+
+      - name: Put the mod into the launcher
+        run: npm run frost:stage
+
+      - name: Frontend tests
+        run: npm test
+
+      # The statistics of tools/perf (the game comparison itself needs a desktop and hours).
+      - name: Performance tool tests
+        working-directory: .
+        run: node --test "tools/perf/test/*.test.mjs"
+
+      # Tauri's build script needs the built frontend, so this comes before the Rust checks.
+      - name: Frontend types and build
+        run: npm run build
+
+      - name: Rust format check
+        working-directory: launcher/src-tauri
+        run: cargo fmt --check
+
+      - name: Rust lint
+        working-directory: launcher/src-tauri
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Rust tests
+        working-directory: launcher/src-tauri
+        run: cargo test --locked
+
+      - name: Build the launcher
+        run: npm run app:build
+
+      - name: Upload the launcher
+        uses: actions/upload-artifact@v7
+        with:
+          name: frost-launcher-windows-x86_64
+          path: launcher/src-tauri/target/release/frost-launcher.exe
+          if-no-files-found: error
+
+  engine:
+    name: engine (windows-x86_64)
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v7
+
+      # Also sets JAVA_HOME, where the tests find the JVM they embed.
+      - name: Set up JDK
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ env.GRADLE_JAVA_VERSION }}
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Install pinned Rust toolchain
+        working-directory: engine
+        run: rustup toolchain install
+
+      - name: Java façade, Fabric host and test mods
+        run: ./gradlew -p engine/java stage --stacktrace
+
+      - name: Rust format check
+        working-directory: engine
+        run: cargo fmt --check
+
+      - name: Rust lint
+        working-directory: engine
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Rust tests
+        working-directory: engine
+        run: cargo test --locked
+
+  gametest:
+    name: client gametest (linux, native=${{ matrix.native }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        native: [require, skip]
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up JDK
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ env.GRADLE_JAVA_VERSION }}
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Install pinned Rust toolchain
+        if: matrix.native == 'require'
+        working-directory: native
+        run: rustup toolchain install
+
+      - name: Install virtual display
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb
+
+      - name: Run client game test
+        run: xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew runClientGameTest -PfrostNative=${{ matrix.native }} --stacktrace
+
+      - name: Upload game test output
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: gametest-${{ matrix.native }}
+          path: |
+            **/logs/latest.log
+            **/screenshots/*.png
+            **/crash-reports/
+            build/reports/
+          if-no-files-found: ignore

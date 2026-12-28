@@ -1,0 +1,38 @@
+Horizon 0.1.0
+	- frost-engine 0.0.1
+	- frost-horizon-probe 1.0.0
+	- java 25
+frost: JVM, Fabric Loader and mod started in 1.787362s
+frost: 1 change(s) sent, column published in 1.8566ms, Java ran 94.7µs
+frost: 1 change(s) sent, column published in 2.9943ms, Java ran 32.7µs
+frost: 2 change(s) sent, column published in 1.8016ms, Java ran 34.7µs
+frost: 1 change(s) sent, column published in 2.0202ms, Java ran 34.9µs
+probe: tick 136, minecraft:air became gold at -536 71 60, below is minecraft:diamond_block
+probe: round 1, 98304 blocks, 0 different, 66572 air, one call each 154.2 ns, shared 143.54 ns
+probe: round 2, 98304 blocks, 0 different, 66572 air, one call each 127.3 ns, shared 5.58 ns
+probe: round 3, 98304 blocks, 0 different, 66572 air, one call each 149.8 ns, shared 4.15 ns
+probe: round 4, 98304 blocks, 0 different, 66572 air, one call each 117.9 ns, shared 4.93 ns
+probe: round 5, 98304 blocks, 0 different, 66572 air, one call each 118.3 ns, shared 4.03 ns
+probe: read outside the world refused
+frost: 2 change(s) sent, column published in 1.7357ms, Java ran 214.5676ms
+frost: request [-536, 72, 60] id 94: Ok(true)
+frost: request [-536, 5000, 60] id 94: refused: too far from a player
+frost: request [464, 71, 60] id 94: refused: too far from a player
+frost: request [-536, 73, 60] id 65535: refused: unknown block
+frost: 1 change(s) sent, column published in 1.622ms, Java ran 34.2µs
+frost: 1 change(s) sent, column published in 1.5868ms, Java ran 29.9µs
+frost: 1 change(s) sent, column published in 1.8296ms, Java ran 30.6µs
+frost: 1 change(s) sent, column published in 3.1552ms, Java ran 47.7µs
+frost: 1 change(s) sent, column published in 1.5449ms, Java ran 32.5µs
+frost: 1 change(s) sent, column published in 3.2019ms, Java ran 50µs
+frost: 1 change(s) sent, column published in 3.4617ms, Java ran 53.3µs
+frost: 1 change(s) sent, column published in 1.5904ms, Java ran 30.9µs
+frost: 1 change(s) sent, column published in 1.4063ms, Java ran 32.3µs
+frost: 1 change(s) sent, column published in 1.4927ms, Java ran 30µs
+frost: 1 change(s) sent, column published in 1.4818ms, Java ran 42.5µs
+frost: 2 change(s) sent, column published in 1.4592ms, Java ran 35.7µs
+frost: 1 change(s) sent, column published in 1.7159ms, Java ran 57.9µs
+frost: 1 change(s) sent, column published in 1.6275ms, Java ran 30.4µs
+frost: 1 change(s) sent, column published in 3.1419ms, Java ran 54.3µs
+frost: 1 change(s) sent, column published in 1.4487ms, Java ran 31.3µs
+frost: 1 change(s) sent, column published in 1.7887ms, Java ran 51.8µs

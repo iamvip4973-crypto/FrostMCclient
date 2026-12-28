@@ -1,0 +1,12 @@
+{
+	"schemaVersion": 1,
+	"id": "frost-nativemixinmod",
+	"version": "1.0.0",
+	"name": "Frost N0 mod that must fail",
+	"environment": "client",
+	"mixins": ["frost-nativemixinmod.mixins.json"],
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"frost-engine": "*"
+	}
+}

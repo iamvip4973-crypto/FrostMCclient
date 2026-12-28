@@ -1,0 +1,12 @@
+modLoader = "javafml"
+loaderVersion = "[1,)"
+license = "GPL-3.0-or-later"
+
+[[mods]]
+modId = "frost_guest"
+version = "1.0.0"
+displayName = "Frost guest"
+description = "Lets Minecraft's client run inside Frost, for mods."
+
+[[mixins]]
+config = "frost-guest.mixins.json"

@@ -1,0 +1,26 @@
+{
+	"drawing": [
+		{"id": "sodium", "modrinth": "AANobbMI"},
+		{"id": "iris", "modrinth": "YL57xq9U"},
+		{"id": "immediatelyfast", "modrinth": "5ZwdcRci"},
+		{"id": "entityculling", "modrinth": "NNAgCjsB"},
+		{"id": "indium", "modrinth": "Orvt0mRa"},
+		{"id": "sodium-extra", "modrinth": "PtjYWJkn"},
+		{"id": "reeses-sodium-options", "modrinth": "Bh37bMuy"},
+		{"id": "lambdynlights", "modrinth": "yBW8D80W"},
+		{"id": "continuity", "modrinth": "1IjD5062"}
+	],
+	"tried": [
+		{"id": "jade", "modrinth": "nvQzSEkH", "version": "26.4.3+fabric", "minecraft": "26.4.1", "status": "experimental", "note": "Name, picture and tool of a block, name and health of a creature work. Its settings and the contents of chests were not tried."},
+		{"id": "appleskin", "modrinth": "EsAfCjCV", "version": "3.0.10+mc26.4", "minecraft": "26.4.1", "status": "experimental", "note": "Food, saturation and exhaustion show on the screen. Its lines in the hints of items are missing."},
+		{"id": "xaerominimap", "modrinth": "1bokaNcj", "version": "26.6.4", "minecraft": "26.4.1", "status": "experimental", "note": "The map, its settings and the page for waypoints work. Saving a waypoint was not tried."},
+		{"id": "jade", "modrinth": "nvQzSEkH", "version": "26.4.3+neoforge", "minecraft": "26.4.1", "status": "experimental", "note": "Name, picture and tool of a block work, next to mods for Fabric and Forge. Its settings were not tried."},
+		{"id": "xaerominimap", "modrinth": "1bokaNcj", "version": "26.6.7", "minecraft": "26.4.1", "status": "experimental", "note": "For Forge, next to mods for Fabric and NeoForge: the map, its settings and the page for waypoints work. Saving a waypoint was not tried."},
+		{"id": "fabric-api", "modrinth": "P7dR8mSH", "version": "0.170.1+26.4.1", "minecraft": "26.4.1", "status": "experimental", "note": "Runs in own worlds and next to Frost. Its functions for drawing in the world have no effect."},
+		{"id": "lithium", "modrinth": "gvQqBUqZ", "version": "0.27.1+mc26.4.1", "minecraft": "26.4.1", "status": "experimental", "note": "Loads in own worlds, which can be played. What it speeds up was not measured."},
+		{"id": "ferritecore", "modrinth": "uXXizFIs", "version": "9.0.0-fabric", "minecraft": "26.4.1", "status": "experimental", "note": "Loads in own worlds, which can be played. What it saves was not measured."},
+		{"id": "farmersdelight", "modrinth": "7vxePowz", "version": "26.4-3.6.32+refabricated", "minecraft": "26.4.1", "status": "experimental", "note": "Its blocks and items show, a cabinet and the cooking pot open and take items. Cooking, farming and its other rules were not tried."},
+		{"id": "ecologics", "modrinth": "NCKpPR0Z", "version": "2.8.2", "minecraft": "26.4.1", "status": "experimental", "note": "Its blocks and items show. In place of its creatures Frost shows their spawn egg. New land with its plants was not tried."},
+		{"id": "computercraft", "modrinth": "gu7yAYhd", "version": "1.123.0", "minecraft": "26.4.1", "status": "experimental", "note": "A computer opens and takes commands, items keep their data. Text on monitors and moving turtles do not show."}
+	]
+}

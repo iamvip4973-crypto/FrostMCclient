@@ -1,0 +1,45 @@
+{
+	"name": "frost-launcher",
+	"private": true,
+	"version": "0.1.0",
+	"license": "GPL-3.0-or-later",
+	"type": "module",
+	"engines": {
+		"node": ">=22.12"
+	},
+	"scripts": {
+		"dev": "vite",
+		"build": "tsc --noEmit && vite build",
+		"typecheck": "tsc --noEmit",
+		"test": "vitest run",
+		"tauri": "tauri",
+		"app:dev": "tauri dev",
+		"app:build": "tauri build --no-bundle",
+		"e2e": "node e2e/run.mjs",
+		"e2e:install": "node e2e/install.mjs",
+		"e2e:launch": "node e2e/launch.mjs",
+		"e2e:native": "node e2e/native.mjs",
+		"catalog": "node scripts/update-catalog.mjs",
+		"frost:stage": "node scripts/stage-frost.mjs",
+		"native:stage": "node scripts/stage-native.mjs"
+	},
+	"dependencies": {
+		"@fontsource/chakra-petch": "5.3.1",
+		"@fontsource/ibm-plex-sans": "5.3.1",
+		"@tauri-apps/api": "2.13.0",
+		"lucide-react": "1.91.0",
+		"motion": "15.0.2",
+		"react": "19.3.1",
+		"react-dom": "19.3.1"
+	},
+	"devDependencies": {
+		"@tauri-apps/cli": "2.13.0",
+		"@types/react": "19.3.3",
+		"@types/react-dom": "19.3.0",
+		"@vitejs/plugin-react": "6.3.1",
+		"playwright-core": "1.66.0",
+		"typescript": "7.0.2",
+		"vite": "8.4.2",
+		"vitest": "5.1.2"
+	}
+}

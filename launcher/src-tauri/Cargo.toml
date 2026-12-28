@@ -1,0 +1,69 @@
+[package]
+name = "frost_launcher"
+license = "GPL-3.0-or-later"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+description = "Frost Client standalone launcher (Tauri backend)."
+publish = false
+
+[lib]
+# The binary is a thin wrapper so tests can use the backend without a window.
+name = "frost_launcher_lib"
+crate-type = ["rlib"]
+
+[[bin]]
+name = "frost-launcher"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2.8.0", features = [] }
+
+[dependencies]
+# Frost Discover and Alloy Resolver, shared with Frost Native.
+frost-discover = { path = "../../engine/discover" }
+frost-resolver = { path = "../../engine/resolver" }
+tauri = { version = "2.13.0", features = [] }
+# Folder and file pickers. Used from Rust only; the frontend gets no dialog permission.
+tauri-plugin-dialog = "2.9.0"
+# Saves window size and position, and handles monitors that were unplugged.
+tauri-plugin-window-state = "2.5.1"
+# Two launchers would race on the same database and instance folders.
+tauri-plugin-single-instance = "2.5.5"
+# Rotating log file.
+tauri-plugin-log = "2.10.2"
+log = "0.4.35"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1"
+thiserror = "2.0.21"
+# "bundled" compiles SQLite in, because Windows has no system SQLite library to link to.
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+uuid = { version = "1.29.3", features = ["v4"] }
+sysinfo = { version = "0.40.5", default-features = false, features = ["system"] }
+# HTTPS with the certificate store and TLS of Windows. No cookies, compression or JSON extras.
+reqwest = { version = "0.13.5", default-features = false, features = ["native-tls", "system-proxy"] }
+tokio = { version = "1.54", features = ["rt-multi-thread", "time", "macros"] }
+# CancellationToken.
+tokio-util = "0.7.20"
+# Mojang publishes SHA-1. Fabric and Frost files are checked with SHA-256.
+sha1 = "0.11.0"
+sha2 = "0.11.3"
+# Minecraft derives the id of an offline player from an MD5 hash of the name.
+md-5 = "0.11.0"
+# Unpacking the native libraries of older Minecraft versions.
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+# Deleted instances go to the Recycle Bin instead of being erased.
+trash = "5"
+
+[target.'cfg(windows)'.dependencies]
+# GPU names and memory through DXGI, free disk space, and closing the game's window.
+windows = { version = "0.101.0", features = ["Win32_Graphics_Dxgi", "Win32_Storage_FileSystem", "Win32_UI_WindowsAndMessaging"] }
+
+[dev-dependencies]
+tempfile = "3.27.0"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+opt-level = "s"
+strip = "symbols"

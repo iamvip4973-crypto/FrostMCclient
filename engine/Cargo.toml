@@ -1,0 +1,19 @@
+# N0 proof of concept for the native engine. Isolated on purpose: it shares no code or build with
+# the Fabric mod (src/, native/) or the launcher. See docs/native/FEASIBILITY_REPORT.md.
+[workspace]
+resolver = "3"
+members = ["core", "alloy", "resolver", "discover", "world", "net", "server", "physics", "assets", "render", "shaders", "client"]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+
+# Its tests compare with slow references.
+[profile.dev.package.frost-world]
+opt-level = 2
+
+[profile.release]
+# Panics are caught at the JNI boundary, which needs unwinding.
+panic = "unwind"

@@ -1,0 +1,10 @@
+id = "frost_experiment"
+name = "Frost bridge experiment"
+version = "0.0.1"
+description = "Lets a Java mod read this world and ask for block changes."
+authors = ["Frost"]
+api = "0.2"
+side = "server"
+builtin = true
+default_enabled = true
+capabilities = ["registries"]

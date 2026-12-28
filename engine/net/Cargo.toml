@@ -1,0 +1,12 @@
+[package]
+name = "frost-net"
+license = "GPL-3.0-or-later"
+description = "Frost Network: Minecraft 26.4.1 protocol and connection."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+flate2 = "1.1"
+frost-world = { path = "../world" }

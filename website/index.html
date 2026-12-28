@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Frost Client</title>
+		<meta name="description" content="Frost Native is a Minecraft: Java Edition client with its own Rust engine. 207 FPS where vanilla gets 82 on the same PC, with the full benchmark report." />
+		<meta property="og:title" content="Frost Client" />
+		<meta property="og:description" content="Frost Native is a Minecraft: Java Edition client with its own Rust engine. 207 FPS where vanilla gets 82 on the same PC, with the full benchmark report." />
+		<meta name="theme-color" content="#0b1a20" />
+		<link rel="icon" href="icon.svg" type="image/svg+xml" />
+	</head>
+	<body id="top" style="--ground: #0b1a20">
+		<a class="skip" href="#content">Skip to the content</a>
+		<header class="nav">
+			<a class="brand" href="index.html" aria-label="Frost Client, home"><span data-logo="mark"></span>Frost Client</a>
+			<nav aria-label="Main">
+				<a href="#features">Features</a>
+				<a href="#benchmarks">Benchmarks</a>
+				<a href="#status">Status</a>
+				<a href="#roadmap">Roadmap</a>
+				<a class="strong" href="benchmarks.html">Full report</a>
+			</nav>
+		</header>
+		<main id="content">
+			<section class="hero">
+				<canvas id="hero-scene" aria-hidden="true"></canvas>
+				<canvas id="hero-snow" aria-hidden="true"></canvas>
+				<div class="wrap">
+					<h1><span id="climb">207</span> FPS where vanilla Minecraft gets 82</h1>
+					<p>
+						Frost Native plays Minecraft: Java Edition with an engine of its own, written in Rust, with 28 modules, a HUD
+						editor and mods from Fabric, NeoForge and Forge. Both numbers come from the same PC,
+						a four-core i5-7400 with integrated graphics.
+					</p>
+					<div class="actions">
+						<a class="button primary" href="#features">See the features</a>
+						<a class="button" href="#benchmarks">See the benchmarks</a>
+					</div>
+					<p class="small">In development. There is no public download yet.</p>
+				</div>
+				<div class="picker" role="group" aria-label="Landscape">
+					<button type="button" id="scene-back" aria-label="Previous landscape">◀</button>
+					<span id="scene-name" aria-live="polite">Aurora</span>
+					<button type="button" id="scene-next" aria-label="Next landscape">▶</button>
+					<button type="button" id="scene-new">New landscape</button>
+				</div>
+			</section>
+
+			<section class="citadel" id="features">
+				<canvas class="strip" data-scene="citadel" aria-hidden="true"></canvas>
+				<div class="wrap">
+					<h2>Features</h2>
+					<p class="lead">
+						Frost Native comes with 28 modules, and every one can be switched off. Try some here: flip a switch, drag the parts, pick a colour, hold
+						W A S D and click the picture.
+					</p>
+					<div id="hud"></div>
+
+					<div class="feature">
+						<img src="img/modules.webp" width="1280" height="720" loading="lazy" alt="The modules page of Frost Native with switches, options and the choice between Simple and Advanced" />
+						<div>
+							<h3>Simple when you start, Advanced when you want more</h3>
+							<p>
+								Simple shows only what most players need. Advanced opens everything. Save your setup as a profile and switch between them.
+							</p>
+							<p>In the HUD editor, Frost Canvas, you drag and resize the parts, with snapping, a grid and a preview.</p>
+						</div>
+					</div>
+					<div class="feature">
+						<img src="img/pulse.webp" width="1280" height="720" loading="lazy" alt="Frost Pulse in the game: a graph of frame times above figures for the graphics card, chunks and memory" />
+						<div>
+							<h3>Frost Pulse shows what slows a frame down</h3>
+							<p>
+								A bar for every frame, and beside it what the time went to: game ticks, drawing, waiting for the graphics card, chunks still being
+								built, the speed of the server.
+							</p>
+						</div>
+					</div>
+					<div class="feature">
+						<img src="img/loaders.webp" width="1280" height="720" loading="lazy" alt="One session of Frost Native with a minimap, the name of the block in view and food values, each from a mod for another loader" />
+						<div>
+							<h3>Fabric, NeoForge and Forge mods in one session</h3>
+							<p>
+								This picture has AppleSkin for Fabric, Jade for NeoForge and Xaero’s Minimap for Forge running together. Mods that show something on
+								the screen are the ones that work best so far.
+							</p>
+							<p>
+								Each loader needs about 1.1 GB of memory. Sodium and Iris do nothing here, because Frost draws the world itself. NeoForge and
+								Forge mods that add blocks or items do not work yet. Three Fabric mods that do were tried: Farmer’s Delight Refabricated, Ecologics and
+								CC: Tweaked show their blocks and items, but not all of their rules were checked.
+							</p>
+						</div>
+					</div>
+					<div class="feature">
+						<img src="img/discover.webp" width="1180" height="700" loading="lazy" alt="The mods page of the Frost launcher with search results from Modrinth" />
+						<div>
+							<h3>Find mods without leaving Frost</h3>
+							<p>
+								Frost Discover searches Modrinth from the launcher and from the game. It installs what a mod depends on, updates it, and can undo a
+								change. CurseForge is not connected.
+							</p>
+						</div>
+					</div>
+
+					<div class="feature">
+						<img src="img/launcher.webp" width="1180" height="452" loading="lazy" alt="The home page of the Frost launcher with the Eclipse landscape" />
+						<div>
+							<h3>A launcher that sets everything up</h3>
+							<p>
+								It installs Minecraft, Fabric and the right Java from the official servers, checks every file and repairs what is broken. Each
+								instance has its own mods, memory and worlds.
+							</p>
+							<p>You can read the game’s log while you play. After a crash, it shows the reason it found.</p>
+						</div>
+					</div>
+
+					<h3 class="landscapes">Also in Frost Native</h3>
+					<dl class="also">
+						<div><dt>Your own worlds</dt><dd>Make new ones or copy them from Minecraft. They run on Minecraft’s own server, or on Frost’s, which needs less memory but still lacks parts of the game.</dd></div>
+						<div><dt>Several versions</dt><dd>One Frost Native plays Minecraft 26.1 to 26.4.1. Mods have been tried on 26.4.1 only.</dd></div>
+						<div><dt>Shader packs</dt><dd>An early version. Tried with Complementary Reimagined and MakeUp Ultra Fast on one graphics card.</dd></div>
+						<div><dt>Light mode</dt><dd>For slower PCs: it measures settings on your computer and picks them for you.</dd></div>
+						<div><dt>Resource packs</dt><dd>Yours and those of servers, with pictures, models, fonts, sounds and languages.</dd></div>
+						<div><dt>Safe Mode</dt><dd>After a crash Frost starts without Java mods and resource packs, so you can fix what broke.</dd></div>
+						<div><dt>Recipe book and advancements</dt><dd>With enchanting, trading and all container windows.</dd></div>
+						<div><dt>Languages</dt><dd>All of Minecraft’s, including those written from right to left. Frost’s own pages are in English.</dd></div>
+						<div><dt>Skins</dt><dd>Old and new format, with capes, player heads and hidden parts.</dd></div>
+					</dl>
+
+					<h3 class="landscapes">Ten landscapes that move</h3>
+					<p>They are the banners of your instances and the background of the main menu. Click one to grow a new one.</p>
+					<ul id="gallery"></ul>
+				</div>
+			</section>
+
+			<section class="dawn" id="benchmarks">
+				<canvas class="strip" data-scene="dawn" aria-hidden="true"></canvas>
+				<div class="wrap">
+					<h2>Benchmarks</h2>
+					<p class="lead">
+						Two series of measurements, both on one PC: a four-core i5-7400 with integrated graphics. We compare Frost Native with vanilla Minecraft,
+						the Sodium mod, Sodium with five more mods, and Horizon, another client written in Rust.
+					</p>
+					<ul class="figures">
+						<li><strong>2.5×</strong>as many frames as vanilla, on 26 December</li>
+						<li><strong>1.7×</strong>as many frames as Horizon, in the newest series</li>
+						<li><strong>0</strong>frames longer than 33 ms in Frost’s 16 newest flights. Horizon had 7</li>
+						<li><strong>2.2 s</strong>from start to title screen, vanilla takes 17</li>
+					</ul>
+
+					<h3 class="part-title">Newest results: Frost and Horizon</h3>
+					<p>
+						Measured in the night to 28 December. Frost ran with Minecraft’s own world server, as it is set at first, and again with Frost’s new server.
+						That one lacks parts of the game: its worlds had fewer creatures and it sent fewer chunks. So the fair comparison is Horizon with the blue bar.
+					</p>
+					<div id="newest" class="compare"></div>
+
+					<h3 class="part-title">Against vanilla and Sodium</h3>
+					<p>
+						Measured on 26 December with an older build of Frost. Vanilla and Sodium have not been measured again since, so do not mix these figures with the ones above.
+						Pick a figure, including the ones we lose.
+					</p>
+					<div id="compare" class="compare"></div>
+
+					<h3 class="part-title">Replay every frame of a flight</h3>
+					<p>All programs of a series fly the same 12 seconds over the same world. Each bar is the time one frame took, so low and even is what you want.</p>
+					<div id="flight"></div>
+
+					<div class="method">
+						<p>
+							Minecraft 26.4.1 at render distance 12, in a 1280×720 window without VSync. Four launches of each program in rotating order, four
+							flights in each. One PC is one data point: yours will give other numbers.
+						</p>
+						<a class="button primary" href="benchmarks.html">Read the full report</a>
+					</div>
+				</div>
+			</section>
+
+			<section class="cabin" id="status">
+				<canvas class="strip" data-scene="cabin" aria-hidden="true"></canvas>
+				<div class="wrap">
+					<h2>What works today, and what does not</h2>
+					<div class="columns">
+						<div>
+							<h3>You can</h3>
+							<ul class="yes">
+								<li>Make, play and save your own worlds, or copy them from Minecraft</li>
+								<li>Mine, build, craft, trade, enchant and fight, in the Nether and the End too</li>
+								<li>Choose between Minecraft 26.1 and 26.4.1, and the versions in between</li>
+								<li>Use resource packs, shader packs (early), all of Minecraft’s languages and 28 Frost modules</li>
+								<li>Switch between a Simple and an Advanced view of the settings</li>
+							</ul>
+						</div>
+						<div>
+							<h3>Not yet</h3>
+							<ul class="no">
+								<li>Sign in with Microsoft, which Realms and public servers need</li>
+								<li>See creatures of mods in their own look, or what mods draw in the world</li>
+								<li>Use NeoForge and Forge mods that add blocks or items</li>
+								<li>Run on Linux or macOS: only Windows was tried</li>
+								<li>Download it: a test build is being checked first</li>
+							</ul>
+						</div>
+					</div>
+
+					<h2>Two clients, one launcher</h2>
+					<div class="clients">
+						<div>
+							<h3>Frost Native</h3>
+							<p>Its own engine in Rust, for Minecraft 26.1 to 26.4.1. Everything shown and measured on this page is Frost Native. It needs an installed copy of Minecraft: Java Edition and brings none of its files.</p>
+						</div>
+						<div>
+							<h3>Frost Classic</h3>
+							<p>A Fabric mod for Minecraft 1.21.11, inside the real game. FPS, clicks, keystrokes, coordinates and full brightness. With its modules off, we could not detect any cost in frame time.</p>
+						</div>
+					</div>
+
+				</div>
+			</section>
+
+			<section class="peaks" id="roadmap">
+				<canvas class="strip" data-scene="peaks" aria-hidden="true"></canvas>
+				<div class="wrap">
+					<h2>Roadmap</h2>
+					<p class="lead">The order in which we work. There are no dates, because we do not want to promise any that we cannot keep.</p>
+					<ol class="trail">
+						<li style="--done: 100%">
+							<h3>Just finished</h3>
+							<ul>
+								<li><strong>Steadier frames, less memory</strong>1% low from 43 to 118 FPS, and 36% less memory in flight</li>
+								<li><strong>Minecraft 26.1 to 26.4.1</strong>All played by one Frost Native</li>
+								<li><strong>Shader packs, first version</strong>Installed from Frost Discover, set up in the game</li>
+								<li><strong>Light mode</strong>Picks settings by measuring your PC</li>
+								<li><strong>A world server of our own</strong>For worlds that you choose. It lacks parts of the game</li>
+							</ul>
+						</li>
+						<li style="--done: 50%">
+							<h3>Working on now</h3>
+							<ul>
+								<li><strong>Mods on more versions</strong>Fabric mods on every Minecraft version that Frost plays</li>
+								<li><strong>Creatures of mods</strong>In their own look, instead of an item in their place</li>
+								<li><strong>NeoForge and Forge content</strong>Their blocks, items and rules in your own worlds</li>
+							</ul>
+						</li>
+						<li>
+							<h3>Before the first public release</h3>
+							<ul>
+								<li><strong>Microsoft sign-in</strong>With a check that you own Minecraft: Java Edition. Playing will require it. Today’s private test builds do not have it yet</li>
+								<li><strong>A launcher that updates itself</strong>And is signed, so that Windows knows where it comes from</li>
+								<li><strong>Testing by other people</strong>On other PCs and graphics cards, in long sessions</li>
+							</ul>
+						</li>
+						<li>
+							<h3>Later, or waiting for others</h3>
+							<ul>
+								<li><strong>More of the game in our server</strong>What is still missing next to Minecraft’s own</li>
+								<li><strong>Quilt mods</strong>Quilt has no version for Minecraft 26.4.1 yet</li>
+								<li><strong>CurseForge</strong>Its terms have to be settled first</li>
+								<li><strong>Minecraft 1.21.11 in Frost Native</strong>Not decided. Frost Classic plays it</li>
+							</ul>
+						</li>
+					</ol>
+
+					<h2>Questions</h2>
+					<details>
+						<summary>Is Frost faster than Lunar or Badlion?</summary>
+						<p>We do not know. We have not measured them, so we make no claim about them.</p>
+					</details>
+					<details>
+						<summary>Will I get 207 FPS too?</summary>
+						<p>Probably another number. It depends on your processor, graphics card, render distance and world. We measured one PC with integrated graphics. How large the lead is on a fast graphics card is not known.</p>
+					</details>
+					<details>
+						<summary>Do I still need Minecraft?</summary>
+						<p>Yes, your own copy. Frost reads textures, sounds and block data from the copy of Minecraft: Java Edition on your computer, and runs your worlds on Minecraft’s own server unless you choose Frost’s.</p>
+					</details>
+					<details>
+						<summary>When can I download it?</summary>
+						<p>There is no date. Before that come the Microsoft sign-in with a check that you own the game, and independent testing.</p>
+					</details>
+				</div>
+			</section>
+		</main>
+		<footer>
+			<canvas class="strip tall" data-scene="eclipse" data-with-logo aria-hidden="true"></canvas>
+			<div class="wrap">
+				<nav aria-label="Footer">
+					<a href="index.html">Home</a>
+					<a href="benchmarks.html">Benchmark report</a>
+					<a href="index.html#status">What works today</a>
+				</nav>
+				<button type="button" class="button" id="motion">Pause animations</button>
+				<p>
+					Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft. Minecraft is a trademark of Microsoft.
+					Sodium, Horizon and the mods named here belong to their authors, who have nothing to do with this site.
+				</p>
+			</div>
+		</footer>
+		<noscript><p class="wrap">The charts and landscapes on this site need JavaScript.</p></noscript>
+		<script type="module" src="/src/main.ts"></script>
+	</body>
+</html>

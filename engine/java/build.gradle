@@ -1,0 +1,62 @@
+// Java half of the Frost Alloy. A separate build on purpose: the Fabric mod's
+// build does not know about it. Run with the repository's wrapper:
+//   ./gradlew -p engine/java stage
+plugins {
+	id 'java'
+}
+
+repositories {
+	maven {
+		name = 'Fabric'
+		url = 'https://maven.fabricmc.net/'
+	}
+	mavenCentral()
+}
+
+sourceSets {
+	host            // game provider and boot code, next to Fabric Loader
+	testmod         // our own minimal mod, NOT a published one
+	nativemixinmod  // a mod that must fail: its Mixin targets a native method
+}
+
+configurations {
+	loader
+	probe { transitive = false }
+}
+
+dependencies {
+	// Same versions as the Fabric mod, see /gradle.properties.
+	loader 'net.fabricmc:fabric-loader:0.20.1'
+	loader 'net.fabricmc:sponge-mixin:0.17.5+mixin.0.8.7'
+	['asm', 'asm-analysis', 'asm-commons', 'asm-tree', 'asm-util'].each {
+		loader "org.ow2.asm:$it:9.10.1"
+	}
+	// A real, published Fabric API module, used to show where Fabric API needs Minecraft.
+	probe 'net.fabricmc.fabric-api:fabric-api-base:1.0.5+4ebb5c083e'
+
+	hostCompileOnly files(configurations.loader)
+	testmodCompileOnly files(configurations.loader), sourceSets.main.output
+	nativemixinmodCompileOnly files(configurations.loader), sourceSets.main.output
+}
+
+tasks.withType(JavaCompile).configureEach {
+	options.release = 21
+	options.encoding = 'UTF-8'
+	options.compilerArgs += ['-Xlint:all', '-Werror']
+}
+
+def jars = ['host', 'testmod', 'nativemixinmod'].collect { name ->
+	tasks.register("${name}Jar", Jar) {
+		archiveBaseName = name
+		from sourceSets[name].output
+	}
+}
+
+// Everything the Rust tests need, under fixed names.
+tasks.register('stage', Sync) {
+	into layout.buildDirectory.dir('stage')
+	from(tasks.named('jar')) { rename { 'game.jar' } }
+	from(jars)
+	from(configurations.loader) { into 'loader' }
+	from(configurations.probe) { rename { 'fabric-api-base.jar' } }
+}

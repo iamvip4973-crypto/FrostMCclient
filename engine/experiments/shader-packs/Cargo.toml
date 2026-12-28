@@ -1,0 +1,15 @@
+[package]
+name = "shader-packs"
+license = "GPL-3.0-or-later"
+description = "Experiment: does the graphics driver take the GLSL of shader packs as it is?"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+glow = "0.18"
+glutin = "0.32.3"
+glutin-winit = "0.5"
+winit = { version = "0.30.13", default-features = false, features = ["rwh_06"] }
