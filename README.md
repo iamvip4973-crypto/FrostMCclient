@@ -68,7 +68,6 @@ on its Java fallbacks.
 ```powershell
 git clone https://github.com/iamvip4973-crypto/FrostMCclient.git
 cd FrostMCclient
-git checkout develop
 .\gradlew build
 ```
 
