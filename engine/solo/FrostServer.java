@@ -17,6 +17,9 @@ import java.util.UUID;
  *
  * <p>Most of a server's start does not depend on the world, so it is done before the player has chosen one. The first
  * line of the input has the player's name, whether they may use commands and the server's arguments, with tabs between them.
+ *
+ * <p>NeoForge and Forge start in their own way: then the arguments are the loader's class and what it wants to be told.
+ * They read the server's arguments at once, so everything waits for the player.
  */
 public final class FrostServer {
 	private FrostServer() {
@@ -25,13 +28,15 @@ public final class FrostServer {
 	public static void main(String[] args) throws Exception {
 		InputStream in = new Watched(System.in);
 		System.setIn(in);
-		ClassLoader game = fabric();
-		try {
-			call(game, "net.minecraft.SharedConstants", "tryDetectVersion");
-			call(game, "net.minecraft.server.Bootstrap", "bootStrap");
-		} catch (ReflectiveOperationException e) {
-			// The server does the same itself. It only takes longer.
-			System.err.println("No early start: " + e);
+		ClassLoader game = args.length > 0 ? null : fabric();
+		if (game != null) {
+			try {
+				call(game, "net.minecraft.SharedConstants", "tryDetectVersion");
+				call(game, "net.minecraft.server.Bootstrap", "bootStrap");
+			} catch (ReflectiveOperationException e) {
+				// The server does the same itself. It only takes longer.
+				System.err.println("No early start: " + e);
+			}
 		}
 		byte[] line = new byte[4096];
 		int length = 0;
@@ -45,7 +50,14 @@ public final class FrostServer {
 		admit(all[0], Boolean.parseBoolean(all[1]));
 		String[] rest = Arrays.copyOfRange(all, 2, all.length);
 		follow(all[0], Path.of(after(rest, "--universe"), after(rest, "--world")));
-		game.loadClass("net.minecraft.server.Main").getMethod("main", String[].class).invoke(null, (Object) rest);
+		if (game != null) {
+			game.loadClass("net.minecraft.server.Main").getMethod("main", String[].class).invoke(null, (Object) rest);
+		} else {
+			String[] both = Arrays.copyOfRange(args, 1, args.length + rest.length);
+			System.arraycopy(rest, 0, both, args.length - 1, rest.length);
+			ClassLoader.getSystemClassLoader().loadClass(args[0]).getMethod("main", String[].class).invoke(null, (Object) both);
+			game = server();
+		}
 		// The mods are there now, and Frost joins only later.
 		measure(game);
 	}
@@ -94,6 +106,18 @@ public final class FrostServer {
 			throw new NoSuchFieldException(field.toString());
 		}
 		memory.putObject(in, place, with);
+	}
+
+	/** Where Minecraft's classes come from once a loader has started it: the server's own thread knows. */
+	private static ClassLoader server() throws InterruptedException {
+		while (true) {
+			for (Thread thread : Thread.getAllStackTraces().keySet()) {
+				if (thread.getName().equals("Server thread")) {
+					return thread.getContextClassLoader();
+				}
+			}
+			Thread.sleep(50);
+		}
 	}
 
 	/** Where Minecraft's classes come from: Fabric with its mods if Frost put it on the class path. */

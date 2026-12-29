@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { api, type AppError, type Loader, type Settings as Values, toAppError } from '../api';
 import { frostWorks, LOADERS, loaderExists } from '../lib/rules';
-import { app, attempt, choosePlayer, saveSettings, showToast } from '../state';
+import { app, attempt, saveSettings, showAccount, showToast } from '../state';
 import { Button, Dialog, Field, MemoryControl, Segments, Select, Switch } from '../ui/controls';
 import { CatalogHint, VersionOptions } from '../ui/install';
 
@@ -13,6 +13,7 @@ const REDUCE_MOTION: { value: Values['reduced_motion']; label: string }[] = [
 
 export function Settings() {
 	const settings = app.use((state) => state.settings);
+	const account = app.use((state) => state.account);
 	const catalog = app.use((state) => state.catalog);
 	const [memory, setMemory] = useState(settings.default_memory_mb);
 	const [error, setError] = useState<AppError | null>(null);
@@ -66,16 +67,16 @@ export function Settings() {
 				<section>
 					<header>
 						<h2>Player</h2>
-						<p>Who you are in offline mode, until Frost can sign you in with Microsoft.</p>
+						<p>Who you are in the game.</p>
 					</header>
 					<div className="panel">
 						<Field
-							label="Player name"
-							help={settings.player_name || 'None chosen. Frost asks before the first game.'}
+							label="Microsoft account"
+							help={account.name ? `Signed in as ${account.name}.` : 'Nobody is signed in.'}
 						>
 							{({ id }) => (
-								<Button id={id} onClick={() => choosePlayer(true)}>
-									{settings.player_name ? 'Change name…' : 'Choose a name…'}
+								<Button id={id} onClick={() => showAccount(true)}>
+									{account.name ? 'Account…' : 'Sign in…'}
 								</Button>
 							)}
 						</Field>

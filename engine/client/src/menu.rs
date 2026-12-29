@@ -27,7 +27,7 @@ use crate::packs::{self, ResourcePack};
 use crate::panels::{self, Area};
 use crate::screen::{Held, Line, Press, inside};
 use crate::servers::{self, Asker, Server, Servers, State};
-use crate::settings::{self, CHOICES, Group, Kind, Settings, is_player_name};
+use crate::settings::{self, CHOICES, Group, Kind, Settings};
 use crate::text::{Span, joined, plain};
 use crate::ui::{Ui, WHITE};
 use crate::watch::Ending;
@@ -79,7 +79,7 @@ pub enum Page {
     Statistics,
     /// Minecraft's own worlds, to copy from.
     Saves,
-    /// Fabric mods for the own worlds.
+    /// The ones in Frost's folder.
     JavaMods,
     ResourcePacks,
     ShaderPacks,
@@ -134,7 +134,6 @@ pub enum Page {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Field {
-    Player,
     ServerName,
     Address,
     Profile,
@@ -346,7 +345,7 @@ pub struct Menu {
     asker: Asker,
     focus: Option<Field>,
     /// In the order of [`Field`].
-    fields: [Line; 7],
+    fields: [Line; 6],
     /// Waits for a key for this.
     rebinding: Option<Act>,
     /// The slider that is being moved, and its track.
@@ -888,7 +887,6 @@ impl Menu {
     fn write(&mut self, field: Field, press: &Press, held: Held, settings: &mut Settings) -> Option<Order> {
         let line = &mut self.fields[field as usize];
         let most = match field {
-            Field::Player => 16,
             Field::Profile | Field::WorldName | Field::Seed => 32,
             Field::Search => 64,
             _ => 128,
@@ -910,7 +908,6 @@ impl Menu {
             Press::Key(KeyCode::Enter | KeyCode::NumpadEnter) => {
                 self.focus = None;
                 return match field {
-                    Field::Player => None,
                     Field::Search => self.act(Do::Shop(Ask::Search), settings),
                     Field::Profile => self.act(Do::SaveProfile(None), settings),
                     Field::WorldName | Field::Seed => self.act(Do::CreateWorld, settings),
@@ -918,13 +915,6 @@ impl Menu {
                 };
             }
             _ => return None,
-        }
-        if field == Field::Player {
-            let name = &self.fields[Field::Player as usize].text;
-            if is_player_name(name) && *name != settings.player {
-                settings.player.clone_from(name);
-                return Some(self.changed(settings, true));
-            }
         }
         None
     }
@@ -1079,7 +1069,6 @@ impl Menu {
             }
             Do::Servers => self.open(Page::Servers),
             Do::Settings => {
-                self.fields[Field::Player as usize] = Line::new(&settings.player);
                 self.open(Page::Settings);
             }
             Do::Back => self.back(),
@@ -1106,7 +1095,7 @@ impl Menu {
             }
             Do::Remove(at) => self.removing = Some(at),
             Do::SaveServer => {
-                let [_, name, address, ..] = &self.fields;
+                let [name, address, ..] = &self.fields;
                 let address = address.text.trim().to_owned();
                 if servers::split(&address).is_none() {
                     self.error = Some("This is not an address. It looks like play.example.org or 192.168.1.5:25565.".into());
@@ -1209,8 +1198,7 @@ impl Menu {
             // Without Minecraft's server and without mods there is nothing to ask.
             return Order::World(Box::new(world), birth);
         }
-        let mods =
-            if self.loaders.contains(&Loader::Fabric) && !self.safe { java_mods::with_things(&self.folder) } else { Vec::new() };
+        let mods = if self.safe { Vec::new() } else { java_mods::with_things(&self.folder, &self.loaders) };
         let lacking: Vec<_> = world.mods.iter().filter(|m| !mods.contains(m)).cloned().collect();
         if !lacking.is_empty() {
             self.open(Page::Lacking(Box::new(world), lacking));
@@ -1782,7 +1770,7 @@ impl Menu {
         self.goods_buttons(ui, left + width, Goods::Mod, "Find mods", Do::ModFolder);
         let lines = if !self.loaders.is_empty() {
             [
-                "Your own worlds run Fabric mods. What you see on every server can come from mods of every loader.",
+                "Your own worlds run the mods of one loader. What you see on every server can come from mods of every loader.",
                 "Each loader with something to show needs a Minecraft client next to Frost, and about a gigabyte of memory.",
             ]
         } else {
@@ -1816,6 +1804,9 @@ impl Menu {
             let (right, middle) = (left + width - 16.0, y + 34.0);
             let (line, color) = match &java_mod.problem {
                 Some(problem) => (format!("{} {}", problem.what, problem.help), WARNING),
+                None if let Some(loader) = java_mod.rests => {
+                    (format!("Rests in your own worlds while they run with {}.", loader.label()), MUTED)
+                }
                 None if java_mod.about.is_empty() || java_mod.runs == Runs::Unknown => (java_mod.note.clone(), MUTED),
                 None => (java_mod.about.clone(), MUTED),
             };
@@ -2446,15 +2437,10 @@ impl Menu {
             match rows[i] {
                 Row::Heading(text) => ui.label((Face::Display, 18.0), text, [x, y + 26.0], 0.0, TEXT),
                 Row::Player => {
-                    ui.label(NORMAL, "Player name", [x, middle - 9.0], 0.0, TEXT);
-                    ui.label(
-                        SMALL,
-                        "For servers that need no account. 3 to 16 letters, digits or _.",
-                        [x, middle + 11.0],
-                        0.0,
-                        FAINT,
-                    );
-                    self.field(ui, Field::Player, [right - 220.0, middle - 19.0, 220.0, 38.0], "Name");
+                    ui.label(NORMAL, "Player", [x, middle - 9.0], 0.0, TEXT);
+                    let about = "The Microsoft account that is signed in in the Frost Launcher.";
+                    ui.label(SMALL, about, [x, middle + 11.0], 0.0, FAINT);
+                    ui.label(NORMAL, &settings.player, [right - 220.0, middle], 0.0, TEXT);
                 }
                 Row::Choice(number) => {
                     let choice = &CHOICES[number];

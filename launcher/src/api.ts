@@ -9,6 +9,17 @@ export interface AppInfo {
 	memory_total_mb: number;
 }
 
+export interface Account {
+	/** The player of the account that is signed in and owns Minecraft. */
+	name: string | null;
+}
+
+/** What to type on Microsoft's page. */
+export interface SignInCode {
+	code: string;
+	page: string;
+}
+
 export interface MinecraftVersion {
 	id: string;
 	released: string;
@@ -80,8 +91,7 @@ export interface Settings {
 	default_memory_mb: number;
 	default_java_path: string | null;
 	data_dir: string;
-	/** The name in offline mode. Empty until the user chose one. */
-	player_name: string;
+	play_offline: boolean;
 	default_minecraft_version: string;
 	default_loader: Loader;
 	default_frost_integration: boolean;
@@ -298,6 +308,13 @@ export function toAppError(error: unknown): AppError {
 
 export const api = {
 	appInfo: () => invoke<AppInfo>('app_info'),
+	account: () => invoke<Account>('account_get'),
+	beginSignIn: () => invoke<SignInCode>('account_begin'),
+	openSignInPage: () => invoke<void>('account_open_page'),
+	/** Waits until the code was typed on Microsoft's page. */
+	finishSignIn: () => invoke<Account>('account_finish'),
+	cancelSignIn: () => invoke<void>('account_cancel'),
+	signOut: () => invoke<Account>('account_sign_out'),
 	catalog: () => invoke<Catalog>('catalog'),
 	refreshCatalog: () => invoke<Catalog>('catalog_refresh'),
 	fabricLoaders: (minecraftVersion: string) =>

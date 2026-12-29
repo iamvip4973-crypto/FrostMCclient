@@ -17,12 +17,10 @@ import {
 	X,
 } from 'lucide-react';
 import { m } from 'motion/react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Logo, LogoMark } from '../art/BrandLogo';
 import { navigate, type Route, ROUTES, useRoute } from '../lib/router';
-import { OfflineNote } from '../pages/Play';
-import { app, choosePlayer } from '../state';
-import { Button } from '../ui/controls';
+import { app, showAccount } from '../state';
 
 const GROUPS: { route: Route; label: string; icon: LucideIcon }[][] = [
 	[
@@ -96,26 +94,13 @@ export function Sidebar() {
 
 function Account() {
 	const version = app.use((state) => state.info?.version);
-	const player = app.use((state) => state.settings.player_name);
-	const panel = useRef<HTMLDivElement>(null);
+	const name = app.use((state) => state.account.name);
 	return (
 		<div className="account">
-			<button type="button" popoverTarget="account-panel" title="Account">
+			<button type="button" title="Account" onClick={() => showAccount(true)}>
 				<UserRound />
-				<span>{player || 'Offline mode'}</span>
+				<span>{name ?? 'Sign in'}</span>
 			</button>
-			<div id="account-panel" popover="auto" ref={panel}>
-				<h2>{player ? `Offline as ${player}` : 'Offline mode'}</h2>
-				<OfflineNote />
-				<Button
-					onClick={() => {
-						panel.current?.hidePopover();
-						choosePlayer(true);
-					}}
-				>
-					{player ? 'Change name…' : 'Choose a name…'}
-				</Button>
-			</div>
 			<p className="version">Launcher {version}</p>
 		</div>
 	);

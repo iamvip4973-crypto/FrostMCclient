@@ -50,20 +50,20 @@ the official servers, with hash checks, the real download queue and repair.
 
 Not part of it: Microsoft sign-in, starting the game, Forge, NeoForge, Quilt, mod search.
 
-## Milestone 3C: Playing in offline mode (in review)
+## Milestone 3C: Starting games (in review)
 
 Added on 2026-12-12 by the owner, because the Azure app registration is not available
-(ADR-0022, ADR-0023). Starts installed instances with an offline player, shows the game log,
-explains crashes and stops the game.
+(ADR-0022, ADR-0023). Starts installed instances, shows the game log, explains crashes and stops the game. At first
+without an account; that is gone (ADR-0064).
 
 Not part of it: Microsoft sign-in, online-mode servers, skins, Java 8, mod search.
 
-Before a public release: Microsoft sign-in with a licence check and its security review.
+The sign-in with a licence check came on 2026-12-29 (ADR-0062). Next: Mojang's approval, then a test with a real account.
 
 ## M3C Frost Core V1: measuring performance (in review)
 
 Added on 2026-12-13 by the owner's specification (`specifications/M3C-FROST-CORE.md`,
-ADR-0024 to 0026). The owner's spec calls it M3C; it is not the offline-mode milestone above,
+ADR-0024 to 0026). The owner's spec calls it M3C; it is not the milestone above,
 which carries the same label. Frame-time statistics, CPU and memory telemetry, a bounded
 background monitor, the Java and Rust implementations with benchmarks, an internal API for the
 coming Frost Pulse, and a repeatable comparison of vanilla, Fabric and Frost in the real game.
@@ -117,8 +117,6 @@ only on change (ADR-0028), and width caching.
 ## Later / research
 
 - Server-specific automatic profiles ("Frost Flow").
-- Azure app registration and Microsoft authentication: deferred by the owner on
-  2026-12-12, milestone not assigned yet. Needs a security review first.
 - Rust components where measurements justify them.
 - Vulkan experimental backend: research spike only (ADR-0006).
 - Additional platforms (Linux, macOS) once Windows x64 is solid.

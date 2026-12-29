@@ -17,7 +17,9 @@ use frost_world::BlockTable;
 use crate::art::Art;
 use crate::facts::{self, Facts};
 use crate::files::Unifont;
+use crate::guest;
 use crate::java_mods;
+use crate::loaders::Start;
 use crate::text::Words;
 use crate::worlds::Tools;
 
@@ -62,7 +64,7 @@ impl Contents {
 }
 
 /// Reads the facts of blocks and items out of Minecraft and the mods.
-const READER: &str = include_str!("../../prepare/FrostPrepare.java");
+pub const READER: &str = include_str!("../../prepare/FrostPrepare.java");
 const MODS_READER: &str = include_str!("../../prepare/FrostPrepareMods.java");
 const FOLDER: &str = "prepared";
 /// Sets of mods whose facts are kept, about 9 MB each.
@@ -87,6 +89,7 @@ fn fingerprint(files: &[PathBuf]) -> u64 {
 /// Mods that bring blocks or items, together with all others that are on. Without mods it is Minecraft alone.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Set {
+    pub loader: Loader,
     pub mods: Vec<PathBuf>,
     /// Where the facts are, once they have been read.
     pub data: PathBuf,
@@ -95,12 +98,15 @@ pub struct Set {
 impl Set {
     /// Of the mods that are on. None if Minecraft's own blocks and items are all there is.
     pub fn find(folder: &Path, tools: &Tools) -> Option<Self> {
-        if tools.start_of(Loader::Fabric).is_none() || java_mods::with_things(folder).is_empty() {
+        let (loader, mods) = java_mods::running(folder, &tools.kinds());
+        // NeoForge and Forge bring things of their own.
+        if mods.is_empty() || loader == Loader::Fabric && java_mods::with_things(folder, &tools.kinds()).is_empty() {
             return None;
         }
-        let mods = java_mods::running(folder);
-        let data = folder.join(FOLDER).join(format!("{:016x}", fingerprint(&mods)));
-        Some(Self { mods, data })
+        // The loader's version counts too.
+        let own = tools.start_of(loader).and_then(Start::data);
+        let print = fingerprint(&own.into_iter().chain(mods.iter().cloned()).collect::<Vec<_>>());
+        Some(Self { loader, mods, data: folder.join(FOLDER).join(format!("{print:016x}")) })
     }
 
     pub fn is_read(&self) -> bool {
@@ -125,14 +131,24 @@ impl Set {
         std::fs::write(part.join("FrostPrepareMods.java"), MODS_READER).map_err(failed)?;
         std::fs::write(part.join("mods.txt"), java_mods::as_list(&self.mods)).map_err(failed)?;
         let log = std::fs::File::create(part.join("log.txt")).map_err(failed)?;
-        let mut command = Command::new(&tools.java);
-        let modded = !self.mods.is_empty();
-        command
-            .args(["-Xmx2G", "--enable-native-access=ALL-UNNAMED", "-Dfabric.addMods=@mods.txt", "-cp"])
-            .arg(tools.class_path(modded.then_some(Loader::Fabric))?)
-            .args(modded.then_some("FrostPrepareMods.java"))
-            .args(["FrostPrepare.java", "out"]);
-        command.current_dir(&part).stdin(Stdio::null()).stdout(log.try_clone().map_err(failed)?).stderr(log);
+        let mut command = if self.loader == Loader::Fabric {
+            let mut command = Command::new(&tools.java);
+            let modded = !self.mods.is_empty();
+            command
+                .args(["-Xmx2G", "--enable-native-access=ALL-UNNAMED", "-Dfabric.addMods=@mods.txt", "-cp"])
+                .arg(tools.class_path(modded.then_some(Loader::Fabric))?)
+                .args(modded.then_some("FrostPrepareMods.java"))
+                .args(["FrostPrepare.java", "out"])
+                .current_dir(&part);
+            command
+        } else {
+            // They only load mods in a whole client.
+            let own = tools.start_of(self.loader).and_then(Start::data);
+            let jars = std::env::join_paths(own.iter().chain(&self.mods)).map_err(|e| e.to_string())?;
+            let facts = ["-Dfrost.facts=out".to_owned(), format!("-Dfrost.jars={}", jars.to_string_lossy())];
+            guest::command(tools, (self.loader, &self.mods), &facts, &part, "Frost", [640, 360])?
+        };
+        command.stdin(Stdio::null()).stdout(log.try_clone().map_err(failed)?).stderr(log);
         crate::system::hide_window(&mut command, false);
         let status = command.status().map_err(|e| format!("Java did not start ({}): {e}", tools.java.display()))?;
         // It holds the log open, which would keep the folder.

@@ -3,7 +3,7 @@
 //! One order in each line: `wait <ticks>`, `keys <forward|back|left|right|jump|sneak|sprint|list|attack|use>... <ticks>`,
 //! `look <yaw> <pitch>`, `slot <1-9>`, `say <text>`, `key <name>`, `type <text>`, `mouse <x> <y>` in pixels of the interface,
 //! `click <left|right|middle>`, `press <button>` and `release <button>`, `wheel <up>`, `shift <on|off>`, `picture <file>`, `where`, `sounds`,
-//! `enter` (waits until the player is in a world).
+//! `enter` (waits until the player is in a world), `mods` (waits until Minecraft's client with the mods is there too).
 
 use std::path::PathBuf;
 
@@ -25,6 +25,7 @@ enum Order {
     Sounds,
     Crash,
     Enter,
+    Mods,
 }
 
 #[derive(Debug)]
@@ -41,6 +42,8 @@ pub enum Wish {
     Where,
     /// To go on in a world.
     Enter,
+    /// To go on when the mods can be seen.
+    Mods,
     /// What was played since the last time.
     Sounds,
     Crash,
@@ -103,6 +106,7 @@ fn parse(line: &str) -> Option<Order> {
         "sounds" => Order::Sounds,
         "crash" => Order::Crash,
         "enter" => Order::Enter,
+        "mods" => Order::Mods,
         _ => return None,
     })
 }
@@ -136,6 +140,7 @@ impl Script {
                 Order::Sounds => return Err(Wish::Sounds),
                 Order::Crash => return Err(Wish::Crash),
                 Order::Enter => return Err(Wish::Enter),
+                Order::Mods => return Err(Wish::Mods),
                 Order::Where => return Err(Wish::Where),
             }
         }

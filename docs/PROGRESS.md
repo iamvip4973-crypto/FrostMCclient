@@ -6,6 +6,76 @@ did not observe.
 
 ---
 
+## 2026-12-29 · Sign-in and corrected pages for the public repository (branch `claude/project-thread-kj7b3y`)
+
+- Merged `claude/project-thread-rbh0be` (4ad07e6). Two decisions have new numbers: open source is ADR-0065, the website ADR-0066.
+- The website says that a game needs an account that owns Minecraft, and that Mojang has not approved Frost yet.
+- The new libraries are in `docs/native/THIRD_PARTY.md`; no code of theirs or of Azalea is in the repository, so `THIRD_PARTY_NOTICES.md` stays as it is.
+
+Checked on 2026-12-29, i5-7400, Windows 10: `cargo test` in `launcher/src-tauri` 125 passed, `npm test` in `launcher` 39 passed, `npm test` in `website` 3 passed, `npm run check` there without a finding.
+Not run again here: the tests of `engine/`, whose code is the same as in 4ad07e6 (268 passed there).
+
+## 2026-12-29 · No play without an account (branch `claude/project-thread-rbh0be`)
+
+- Mojang refused the app. Playing under a made-up name is gone from the launcher, from Frost Native and from test builds (ADR-0064). Offline play after a verified sign-in stays.
+- README says first what Frost is, that it is not official, and how the sign-in works.
+
+Checked on 2026-12-29, i5-7400, 16 GB, Windows 10: `cargo clippy` without a warning in both workspaces; `cargo test` in `engine/` 268 passed, in `launcher/src-tauri` 125 passed, 0 failed; `npm test` 39 passed.
+Launcher built without any switch: `npm run e2e` 29 steps; `npm run e2e:native` 5 steps: Microsoft gives a code, `game_start` is refused without an account, and `frost-native.exe` started by itself says to start it from the launcher.
+Not tried: a game started from the launcher (needs the approval), `npm run e2e:launch` and `e2e:install` after their change.
+
+## 2026-12-29 · Microsoft sign-in, servers with accounts (branch `claude/project-thread-rbh0be`)
+
+- Launcher: sign-in with a code on Microsoft's page, the check that the account owns Minecraft, and offline play after one sign-in (ADR-0062). Private test builds still start without an account.
+- Frost Native: encrypted connections, joining servers that check accounts, signed chat (ADR-0063). The launcher hands the sign-in over through the program's input.
+
+Tried on 2026-12-29, i5-7400, 16 GB, Windows 10. **Never with a real account:** that waits for Mojang's approval. Mojang's servers were played by `engine/tools/accounts.mjs`.
+Minecraft's own servers of 26.1.2, 26.2, 26.3, 26.4 and 26.4.1 on this PC with `online-mode=true` and `enforce-secure-profile=true`, joined by `engine/net/examples/join.rs`: in each the player came in with the account's id, and 200 of 200 chat messages arrived as signed.
+`cargo clippy` without a warning in both workspaces; `cargo test` in `engine/` 267 passed, in `launcher/src-tauri` 126 passed, 0 failed; `npm test` 39 passed.
+Private test build: `npm run e2e` 29 steps, one of them the sign-in pages with made-up answers; `npm run e2e:native` 7 steps, one of them asking Microsoft for a real code and cancelling.
+The release client starts with a handed-over sign-in, refuses an incomplete one, and shows the token in neither case.
+Afterwards the commands: `/say`, `/me`, `/msg`, `/tell` and `/w` were accepted with a signature between those 200 messages, `/execute as @s run say` without one, on the same five servers. Whispering to oneself threw the player out before, because the server counts that message once; fixed.
+Not tried: a real sign-in and ownership check, the whole client (not only its connection) on a server that checks accounts, public servers, Mojang's certificates for the chat. A build without `FROST_PRIVATE_TEST` was not made.
+
+## 2026-12-29 · Sounds, particles and fluids of mods (branch `claude/project-thread-rbh0be`)
+
+- Sounds and particles that a mod's blocks and creatures make only in the player's client now reach Frost (ADR-0061). Those that the server sends already worked; the list of missing things was wrong about that.
+- Fluids of mods show with their own pictures and do not merge with water.
+
+Played by script on 2026-12-29, i5-7400, 16 GB, HD 630, Windows 10, client without a window, 1280x720, volume 0, pictures looked at and the list of played sounds read, Minecraft 26.4.1, own worlds:
+Farmer's Delight 26.4-3.6.32+refabricated with Fabric Loader 0.20.1, published file unchanged: the cooking pot boils and bubbles, 11 puffs of its steam arrived in Frost, the stove has flames and smoke, cabinet and cutting board sound when used. Before the change the pot and the stove were silent and without steam and flames.
+Our own test mod, which has a fluid now: it stands and flows with its own two pictures beside water.
+Tom's Simple Storage on NeoForge and Storage Delight on Forge show as before.
+`cargo clippy` without a warning, `cargo test` in `engine/` 261 passed, 0 failed.
+Launcher built with it: `npm run e2e` 28 steps, `npm run e2e:native` 6 steps.
+Not tried: fluids of published mods, creatures of published mods that make sounds, the change in the game on 26.1 to 26.4 (Frost's part inside Minecraft compiles for them, and the places it hooks into were looked up there), how loud it is to the ear.
+
+## 2026-12-28 · Own worlds with NeoForge and Forge mods (branch `claude/project-thread-rbh0be`)
+
+- Mods with blocks and items now also run in own worlds with NeoForge or Forge, one loader for each world (ADR-0060). The Mods page says which mods rest.
+- Files of mods that begin with a byte order mark are read; a block of Storage Delight was invisible because of it. Mods inside of mods are also found in the place that NeoForge and Forge use.
+
+Played by script on 2026-12-28, i5-7400, 16 GB, HD 630, Windows 10, client without a window, 1280x720, pictures looked at, Minecraft 26.4.1, a new world and the same world opened again, published files unchanged:
+Tom's Simple Storage 2.13.1 on NeoForge 26.4.1.5-beta: six blocks and two items show, the storage terminal lists the 20 and 7 items of the chest behind it, names appear under the mouse.
+Storage Delight 26.12.22 on Forge 26.4.1-68.0.2: five blocks and two items show, a drawer opens, an item put into it is there afterwards (asked with `/data`).
+With Farmer's Delight for Fabric beside it, the Mods page says that Tom's Simple Storage rests, and its world is not opened without asking.
+After it the Fabric mods again, in 26.1.2, 26.3 and 26.4: Farmer's Delight, Jade and the map show as before.
+`cargo clippy` without a warning, `cargo test` in `engine/` 259 passed, 0 failed.
+Launcher built with it: `npm run e2e` 28 steps, after three runs that ran into time limits at different steps while the PC was slow (the limit for one step is now 20 s instead of 5 s); `npm run e2e:native` 6 steps.
+Not tried: more than one mod with blocks for a loader at once, servers of others with NeoForge or Forge, mods whose models need the loader, Quilt.
+
+## 2026-12-28 · Java mods on 26.1 to 26.4, creatures of mods (branch `claude/project-thread-rbh0be`)
+
+- Mods that show something now work on 26.1 to 26.3 as well; Frost's part inside Minecraft only fitted 26.4 and 26.4.1.
+- Creatures and special blocks of mods are drawn by the mod itself and shown by Frost, in place of their spawn egg or item (ADR-0059).
+- Fabric Loader: the newest one with all of its libraries is taken, not the last one by name.
+
+Played by script on 2026-12-28, i5-7400, 16 GB, HD 630, Windows 10, client without a window, 1280x720, pictures looked at, new worlds on Minecraft's own server, published files unchanged, Fabric Loader 0.19.5: AppleSkin 3.0.10, Jade, Xaero's Minimap, Farmer's Delight Refabricated and Fabric API together, in 26.1.2, 26.2, 26.3 and 26.4 each. Seen: the map and its settings, Jade's label with the tool, the cooking pot and its window, cabinet, stove, sign, three items, exhaustion. The exact versions are in `evidence.json`.
+Our own test mod in 26.4: its creature with its own look.
+Farmer's Delight in 26.4: a tomato laid on the cutting board shows there, drawn by the mod; skillet and written canvas sign show.
+`cargo clippy` without a warning, `cargo test` in `engine/` 257 passed, 0 failed.
+Not tried: creatures of published mods, 26.1, 26.1.1 and 26.4.1 with this build, servers of others.
+
 ## 2026-12-28 · Launcher tests that do not depend on the speed of the computer
 
 The first build of the public repository failed in the launcher's Rust tests. Its log needs a sign-in and was not read. On the owner's PC with one processor core, `a_stopped_installation_goes_on_where_it_was`
@@ -14,13 +84,13 @@ Windows 10, i5-7400: all 121 launcher tests pass on one core, and these two pass
 
 ## 2026-12-28 · Open source under GPL-3.0
 
-- `LICENSE` (GPL-3.0, or later), `LICENSE-EXCEPTION.md`, `THIRD_PARTY_NOTICES.md`, licence fields in all manifests, ADR-0060. The public repository starts from one commit of these files; pushing waits until the owner has made it.
+- `LICENSE` (GPL-3.0, or later), `LICENSE-EXCEPTION.md`, `THIRD_PARTY_NOTICES.md`, licence fields in all manifests, ADR-0065. The public repository starts from one commit of these files; pushing waits until the owner has made it.
 - History searched with patterns: no keys or tokens, no Minecraft files, one private email address in old commits (the reason for the new repository). `cargo metadata --locked` for the three workspaces
   passes. The programs were not built again for this change; `tools/release.mjs` was only checked for syntax.
 
 ## 2026-12-28 · Website: newest benchmarks and a roadmap (branch `claude/project-thread-kj7b3y`)
 
-- Merged `claude/project-thread-rbh0be` (bf0b10d); the website's decision is now ADR-0059. Charts, tables and the replay show the series of 27/28 December next to that of 26 December, never mixed.
+- Merged `claude/project-thread-rbh0be` (bf0b10d); the website's decision is now ADR-0066. Charts, tables and the replay show the series of 27/28 December next to that of 26 December, never mixed.
   New: roadmap, versions, shader packs, light mode. The launcher's picture is cropped above its news.
 - `npm run build` passes, `npm test` 3 passed (three tables of the report, 235,661 frames), `npm run check` in Chrome passed at 1440, 768 and 390 pixels. Not tried: Firefox, Safari, a real phone.
 
@@ -323,7 +393,7 @@ Checked on 2026-12-27, i5-7400, 16 GB, HD 630, Windows 10, seed 1234:
 
 ## 2026-12-26 · Website (branch `claude/project-thread-kj7b3y`)
 
-- `website/`: home page and benchmark report, see `docs/WEBSITE.md` and ADR-0059. Not hosted, no download link.
+- `website/`: home page and benchmark report, see `docs/WEBSITE.md` and ADR-0066. Not hosted, no download link.
 - `npm run build` passes (`tsc` clean). `npm test`: 3 passed. `npm run check` in Chrome: both pages at 1440, 768 and 390 pixels without sideways scrolling, errors or missing files; landscapes, flight
   charts, metrics, HUD demo and the pause button used by script. Not tried: Firefox, Safari, a real phone, a screen reader.
 - Work of the page's main thread in headless Chrome, 5 seconds each, one run: landscape at the top 5% while its pictures are painted, then 2%; flight charts playing 33%; the ten small landscapes 41%, then 14%.

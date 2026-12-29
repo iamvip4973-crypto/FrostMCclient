@@ -64,6 +64,8 @@ pub struct State {
     pub fluid: Fluid,
     /// 8 for a source or falling fluid.
     pub fluid_amount: u8,
+    /// A mod's own fluid, which moves whoever is in it like water does.
+    pub foreign_fluid: bool,
     pub tints: Box<[Tint]>,
 }
 
@@ -150,6 +152,7 @@ impl BlockTable {
                     _ => Fluid::Water,
                 },
                 fluid_amount: int(13)? as u8,
+                foreign_fluid: row[12].as_str()?.contains(':'),
                 tints: row[14].as_array()?.iter().map(tint).collect::<Option<_>>()?,
             };
             let in_range = usize::from(state.block) < table.blocks.len()

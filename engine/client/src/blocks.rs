@@ -14,6 +14,7 @@ use crate::bodies::Stage;
 use crate::entities::Entity;
 use crate::facts::{Facts, local};
 use crate::game::Game;
+use crate::guest::Drawn;
 
 /// What has to be drawn besides the model.
 #[derive(Clone, Debug, PartialEq)]
@@ -342,10 +343,17 @@ impl Stage<'_> {
             let middle = at + Vec3::splat(0.5);
             // shortcut: as far as 64 blocks, like Minecraft's, whatever the view distance is. Beams are seen from afar.
             let far = middle.length_squared() > 64.0 * 64.0 || middle.dot(look) < -2.0;
-            if far && *shape != Shape::Beacon {
+            let own = matches!(shape, Shape::Stranger(_)) && game.shapes.contains_key(&Drawn::Block(*pos));
+            if far && *shape != Shape::Beacon || own {
                 continue;
             }
             self.thing(*pos, thing, shape, at);
+        }
+        for which in game.shapes.keys() {
+            let Drawn::Block(pos) = *which else { continue };
+            let at = IVec3::from(pos).as_dvec3();
+            let place = Mat4::from_translation((at - self.eyes).as_vec3());
+            self.drawn_by_mod(*which, place, Paint::new(self.light(at)));
         }
     }
 

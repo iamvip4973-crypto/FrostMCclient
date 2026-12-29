@@ -50,7 +50,9 @@ impl Seen {
             relays: Vec::new(),
             transferred: false,
             cookies: Default::default(),
+            account: None,
             own: true,
+            guided: None,
         };
         let connection = Connection::open(options).unwrap();
         let names = std::fs::read_to_string(data.join("registries.json")).unwrap();

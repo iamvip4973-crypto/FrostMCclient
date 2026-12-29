@@ -8,10 +8,11 @@ use frost_net::{Item, Nbt};
 use frost_render::{Atlas, Point, Rect, Scene};
 use glam::{DVec3, Mat4, Vec3};
 
-use crate::art::{Animation, Art, DYES, Paint, Situation, dye, has_glint, multiply, rgb};
+use crate::art::{Animation, Art, DYES, Paint, Situation, dye, has_glint, multiply, rgb, spot};
 use crate::entities::{Entity, between};
 use crate::facts::{Facts, local};
 use crate::game::Game;
+use crate::guest::Drawn;
 use crate::poses::Move;
 use crate::skins::Skin;
 use crate::text::{Span, Words};
@@ -910,7 +911,9 @@ impl Stage<'_> {
             }
             "text_display" => self.text_display(e, origin, paint),
             "marker" | "interaction" | "area_effect_cloud" => {}
-            // How a mod draws its creatures is known only to its own code. Its item stands for them.
+            // How a mod draws its creatures is known only to its own code, which runs in the client next to Frost.
+            _ if self.drawn_by_mod(Drawn::Creature(e.id), origin, paint) => {}
+            // Until that is there, its item stands for them.
             kind if kind.contains(':') => {
                 let Some(id) = [format!("{kind}_spawn_egg"), kind.to_owned()].iter().find_map(|i| facts.id("item", i)) else {
                     return;
@@ -925,6 +928,29 @@ impl Stage<'_> {
         if e.flag(0) {
             self.flames(e, origin);
         }
+    }
+
+    /// Whether there is something to draw. `place` puts it to its feet, or a block to its corner.
+    pub fn drawn_by_mod(&mut self, which: Drawn, place: Mat4, paint: Paint) -> bool {
+        let Some(shape) = self.game.shapes.get(&which) else { return false };
+        for layer in &shape.layers {
+            let Some(texture) = self.art.texture(self.atlas, &layer.texture) else { continue };
+            let paint = if layer.bright { paint.bright() } else { paint };
+            let batch = if layer.translucent { &mut self.scene.translucent } else { &mut self.scene.solid };
+            for quad in &layer.quads {
+                let color = paint.tinted(multiply(paint.color, quad.color)).shaded(place.transform_vector3(quad.normal));
+                batch.quad(quad.corners.map(|(at, uv)| Point {
+                    position: place.transform_point3(at),
+                    uv: spot(texture, uv),
+                    color,
+                    light: paint.light,
+                    flags: paint.flags,
+                    hurt: paint.hurt,
+                    layer: 0,
+                }));
+            }
+        }
+        true
     }
 
     /// The name above a mob or player.

@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use super::player;
+use super::player::Player;
 use crate::error::{AppError, IoContext, Result};
 use crate::install::engine::Fetch;
 use crate::install::mojang::{self, Platform, Version};
@@ -19,12 +19,15 @@ const NO_TOKEN: &str = "0";
 
 /// What the user chose for this start.
 pub struct Choices<'a> {
-    pub player: &'a str,
+    pub player: &'a Player,
     pub memory_mb: u32,
     pub jvm_args: &'a str,
     /// Frost Native shows it behind its menu.
     pub banner: Option<&'a str>,
 }
+
+/// Tells Frost Native that its input says who plays. Command lines can be read by every program.
+pub const ACCOUNT: &str = "--account";
 
 /// A program start, ready to run.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -174,7 +177,6 @@ fn unknown(minecraft: &str) -> AppError {
 
 /// `directory` must have passed `folders::verify`.
 pub fn prepare(directory: &Path, recipe: &Recipe, choices: &Choices) -> Result<Prepared> {
-    player::check_name(choices.player)?;
     let user = user_arguments(choices.jvm_args)
         .map_err(|message| AppError::Launch(format!("Java arguments: {message}")))?;
     let platform = Platform::current();
@@ -274,7 +276,6 @@ pub fn prepare(directory: &Path, recipe: &Recipe, choices: &Choices) -> Result<P
             ("--version", recipe.minecraft.clone()),
             ("--java", java.path),
             ("--folder", text(instance.path())),
-            ("--name", choices.player.to_owned()),
             ("--memory", choices.memory_mb.to_string()),
         ];
         return Ok(Prepared::Ready(Invocation {
@@ -284,6 +285,7 @@ pub fn prepare(directory: &Path, recipe: &Recipe, choices: &Choices) -> Result<P
                 .chain(banner)
                 .chain(kept)
                 .flat_map(|(key, value)| [key.to_owned(), value])
+                .chain([ACCOUNT.to_owned()])
                 .collect(),
             directory: instance.path().to_owned(),
         }));
@@ -300,11 +302,21 @@ pub fn prepare(directory: &Path, recipe: &Recipe, choices: &Choices) -> Result<P
     let assets_root = text(&library.path().join("assets"));
     let value = |name: &str| {
         Some(match name {
-            "auth_player_name" => choices.player.to_owned(),
-            "auth_uuid" => player::offline_id(choices.player).simple().to_string(),
-            "auth_access_token" | "auth_session" => NO_TOKEN.to_owned(),
+            "auth_player_name" => choices.player.name.clone(),
+            "auth_uuid" => choices.player.id.clone(),
+            "auth_access_token" | "auth_session" => choices
+                .player
+                .token
+                .as_deref()
+                .unwrap_or(NO_TOKEN)
+                .to_owned(),
             "clientid" | "auth_xuid" => String::new(),
-            "user_type" => "legacy".to_owned(),
+            "user_type" => if choices.player.token.is_some() {
+                "msa"
+            } else {
+                "legacy"
+            }
+            .to_owned(),
             "user_properties" => "{}".to_owned(),
             "version_name" => id.clone(),
             "version_type" => version.kind.clone(),

@@ -477,6 +477,15 @@ th {
 	padding: 18px 20px;
 	overflow-y: auto;
 }
+.sign-in-code {
+	margin: 10px 0;
+	color: var(--ice);
+	font-size: 28px;
+	font-weight: 600;
+	letter-spacing: 0.12em;
+	text-align: center;
+	user-select: text;
+}
 .dialog footer {
 	display: flex;
 	justify-content: flex-end;

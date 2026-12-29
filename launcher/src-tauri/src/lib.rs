@@ -1,5 +1,6 @@
 //! Frost Launcher backend. See docs/ARCHITECTURE.md, "Launcher".
 
+mod account;
 mod catalog;
 mod commands;
 mod content;
@@ -53,6 +54,12 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
+            commands::account_get,
+            commands::account_begin,
+            commands::account_open_page,
+            commands::account_finish,
+            commands::account_cancel,
+            commands::account_sign_out,
             commands::catalog,
             commands::instances_list,
             commands::instance_create,

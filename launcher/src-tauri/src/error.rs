@@ -34,6 +34,13 @@ pub enum AppError {
     /// Minecraft could not be started.
     #[error("{0}")]
     Launch(String),
+    /// Microsoft, Xbox or Minecraft did not let the player in, or nobody is signed in.
+    #[error("{0}")]
+    SignIn(String),
+    #[error(
+        "This account doesn't own Minecraft: Java Edition. Sign in with the account that bought it."
+    )]
+    NotOwned,
     /// The instance is being installed or played, so it cannot be changed right now.
     #[error("{0}")]
     Busy(String),
@@ -66,6 +73,7 @@ impl AppError {
             Self::Network(_) => "network",
             Self::Install(_) => "install",
             Self::Launch(_) => "launch",
+            Self::SignIn(_) | Self::NotOwned => "sign_in",
             Self::Busy(_) => "busy",
             Self::Cancelled => "cancelled",
             Self::Startup(_) => "startup",

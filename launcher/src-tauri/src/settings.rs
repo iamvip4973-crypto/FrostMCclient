@@ -9,12 +9,11 @@ use serde_json::{Map, Value};
 
 use crate::catalog::{self, Loader};
 use crate::error::{AppError, Result};
-use crate::{folders, java, launch};
+use crate::{folders, java};
 
 pub const MIN_MEMORY_MB: u32 = 1024;
 const ACTIVE_INSTANCE: &str = "active_instance_id";
 /// Worlds and servers know an offline player by name, so a reset must not change who that is.
-const PLAYER_NAME: &str = "player_name";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -32,8 +31,8 @@ pub struct Settings {
     pub default_java_path: Option<String>,
     /// Where new instance folders are created. Existing instances stay where they are.
     pub data_dir: String,
-    /// The name in offline mode. Empty until the user chose one.
-    pub player_name: String,
+    /// Start games without asking Microsoft, although somebody is signed in.
+    pub play_offline: bool,
     pub default_minecraft_version: String,
     pub default_loader: Loader,
     pub default_frost_integration: bool,
@@ -52,7 +51,7 @@ impl Settings {
             default_memory_mb: (total_memory_mb / 2).clamp(MIN_MEMORY_MB, 4096),
             default_java_path: None,
             data_dir: data_dir.to_string_lossy().into_owned(),
-            player_name: String::new(),
+            play_offline: false,
             default_minecraft_version: catalog::FROST_MINECRAFT_VERSION.to_owned(),
             default_loader: Loader::Fabric,
             default_frost_integration: true,
@@ -65,9 +64,6 @@ impl Settings {
 
     fn validate(&self, previous: &Self, total_memory_mb: u32) -> Result<()> {
         check_memory("default_memory_mb", self.default_memory_mb, total_memory_mb)?;
-        if self.player_name != previous.player_name {
-            launch::player::check_name(&self.player_name)?;
-        }
         // Paths are checked only when they change: an unplugged drive or an uninstalled
         // Java must not block every other setting.
         if let Some(path) = &self.default_java_path
@@ -156,12 +152,9 @@ pub fn save(
     Ok(new)
 }
 
-/// Back to defaults. Instances, the active instance and the player are not touched.
+/// Back to defaults. Instances and the active instance are not touched.
 pub fn reset(connection: &Connection, defaults: &Settings) -> Result<Settings> {
-    connection.execute(
-        "DELETE FROM settings WHERE key NOT IN (?1, ?2)",
-        [ACTIVE_INSTANCE, PLAYER_NAME],
-    )?;
+    connection.execute("DELETE FROM settings WHERE key <> ?1", [ACTIVE_INSTANCE])?;
     load(connection, defaults)
 }
 
@@ -253,7 +246,6 @@ mod tests {
                 with(|s| s.default_java_path = Some("C:\\nope\\java.exe".into())),
             ),
             ("data_dir", with(|s| s.data_dir = "relative".into())),
-            ("player_name", with(|s| s.player_name = "no spaces".into())),
             (
                 "default_minecraft_version",
                 with(|s| s.default_minecraft_version = "9.9".into()),
@@ -293,21 +285,16 @@ mod tests {
     }
 
     #[test]
-    fn reset_keeps_the_active_instance_and_the_player() {
+    fn reset_keeps_the_active_instance() {
         let (_dir, mut connection, defaults) = setup();
         set_active_instance(&connection, Some("abc")).unwrap();
         let changed = Settings {
             remember_window: false,
-            player_name: "Frosty".into(),
             ..defaults.clone()
         };
         save(&mut connection, &defaults, changed, TOTAL).unwrap();
-        let expected = Settings {
-            player_name: "Frosty".into(),
-            ..defaults.clone()
-        };
-        assert_eq!(reset(&connection, &defaults).unwrap(), expected);
-        assert_eq!(load(&connection, &defaults).unwrap(), expected);
+        assert_eq!(reset(&connection, &defaults).unwrap(), defaults);
+        assert_eq!(load(&connection, &defaults).unwrap(), defaults);
         assert_eq!(
             active_instance(&connection).unwrap().as_deref(),
             Some("abc")

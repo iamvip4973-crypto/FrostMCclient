@@ -41,11 +41,6 @@ pub fn command(text: &str) -> Writer {
     Writer::packet(7).string(text)
 }
 
-/// Unsigned, which servers accept unless they enforce secure profiles.
-pub fn chat(text: &str, unix_ms: i64) -> Writer {
-    Writer::packet(9).string(text).i64(unix_ms).i64(0).bool(false).var(0).raw(&[0; 3]).u8(0)
-}
-
 pub fn information(chunks: u8, language: &str) -> Writer {
     crate::conn::client_information(14, chunks, language)
 }

@@ -9,9 +9,9 @@ what is missing within a part: `docs/KNOWN_ISSUES.md`.
 |---|---|---|
 | 1. Audit | done | |
 | 2. Frost Alloy: name, resolver | done | |
-| 2. Alloy Legacy (Fabric) | part | things that mods draw in the world, among them their creatures (Frost shows an item in their place) |
+| 2. Alloy Legacy (Fabric) | part | what mods draw freely in the world; sounds that a mod plays only for the player who uses something; fluids that are not like water. Creatures and fluids were tried with our own test mod only, special blocks with Farmer's Delight |
 | 2. Alloy Direct | part | works with our own test mods, not part of the client |
-| 2. NeoForge, Forge | part | what mods show works (one mod each tried); their blocks, items and rules in own worlds do not |
+| 2. NeoForge, Forge | part | mods that show something and mods with blocks, one of each kind tried for each loader; own worlds run the mods of one loader at a time (ADR-0060). Models of a loader's own kind |
 | 2. Quilt | blocked | no version for Minecraft 26.4.1 yet; no mod tried |
 | 2. Loaders together | done | Fabric, NeoForge and Forge at once (ADR-0047); 1.1 GB of memory for each |
 | 3. Frost Hooks | part | one function has hooks, and only Alloy Direct uses it (ADR-0046) |
@@ -26,7 +26,7 @@ what is missing within a part: `docs/KNOWN_ISSUES.md`.
 | 9. Minecraft itself | part | `docs/KNOWN_ISSUES.md` |
 | 9. Versions of Minecraft | part | 26.1 to 26.4.1 play (ADR-0058); 1.21.11 and older need a decision of the owner |
 | 10. Launcher | part | updates of the launcher itself, code signing |
-| 10. Microsoft sign-in | blocked | needs an app registration by the owner |
+| 10. Microsoft sign-in | part | in the launcher (ADR-0062); Frost Native uses it for servers (ADR-0063); no real account until Mojang approves the app |
 | 11. Benchmark | done | `FROST_BENCHMARKS.md`: one PC, one render distance; NeoForge and Forge not measured |
 | 12. Quality, security, licences | part | long tests by a person and with mods, reviews |
 | 14. Release candidate | part | a test build for the audit (`tools/release.mjs`, `TESTING.md`); the rows above that say "part" or "blocked" are missing in it |
@@ -41,11 +41,14 @@ On Minecraft 26.4.1, with the published files, unchanged. "Works" is what was se
 | AppleSkin 3.0.10 | Fabric | food, saturation, exhaustion on the screen | its pictures in the hints of items |
 | Jade 26.4.3 | Fabric, NeoForge | name, picture and tool of what is looked at | its settings; contents of chests |
 | Xaero's Minimap 26.6.4 to 26.6.7 | Fabric, Forge; NeoForge started only | map, settings, page for waypoints | saving a waypoint |
+| AppleSkin, Jade, Xaero's Minimap and Farmer's Delight together | Fabric, on 26.1.2, 26.2, 26.3 and 26.4 | what the lines for 26.4.1 say, apart from waypoints, creatures and moving items | the same |
 | Lithium 0.27.1 | Fabric | loads, the world can be played | what it speeds up |
 | FerriteCore 9.0.0 | Fabric | loads, the world can be played | what it saves |
 | Farmer's Delight Refabricated 26.4-3.6.32 | Fabric | its blocks and items show; a cabinet and the cooking pot open, items move in and out | cooking, farming and other rules |
 | Ecologics 2.8.2 | Fabric | its blocks and items show | creatures look like their spawn egg; its new land |
 | CC: Tweaked 1.123.0 | Fabric | its blocks and items show, items keep their data, a computer opens and runs a typed command | text on monitors, moving turtles, everything else |
+| Tom's Simple Storage 2.13.1 | NeoForge | six blocks and two items show; the storage terminal lists what is in a chest behind it | crafting, networks of cables, filters, the wireless terminal |
+| Storage Delight 26.12.22 | Forge | five blocks and two items show; a drawer opens and keeps an item | its other blocks |
 | Sodium, Iris, ImmediatelyFast, EntityCulling, Indium, LambDynamicLights, Continuity | all | nothing: they change how Minecraft draws the world, which Frost does itself | |
 | **AppleSkin for Fabric + Jade for NeoForge + Xaero's Minimap for Forge** | all three at once | all three show in one session | more than these |
 
@@ -68,4 +71,5 @@ On Minecraft 26.4.1, with the published files, unchanged. "Works" is what was se
 | Own worlds: make, play, save, copy from Minecraft | yes, by Minecraft's own server. On request by a server of our own, for building and for survival with the common animals and monsters (fighting, breeding, farming, experience, mining, crafting, chests, furnaces, health, hunger), on land with ores, trees, plants, villages, mineshafts, temples and other buildings, with flowing water and falling sand (`WORLD_SERVER.md`) |
 | Multiplayer | vanilla servers without accounts; others not tried |
 | Languages, accessibility settings, keys, screenshots | yes |
-| Servers with accounts, Realms | no, needs the sign-in |
+| Servers with accounts | built, tried on own servers of 26.1.2 to 26.4.1 with a stand-in for Mojang, not with a real account |
+| Realms | no |

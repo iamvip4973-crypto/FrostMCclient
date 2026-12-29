@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use frost_assets::{Biome, Direction, Models, Pass, Quad};
-use frost_world::{AIR, BlockTable, Blocks, ChunkMap, Fluid, Light, Section, Tint, flags};
+use frost_world::{AIR, BlockTable, Blocks, ChunkMap, Fluid, Light, Section, State, Tint, flags};
 use glam::Vec3;
 
 use crate::shaded::{Corner, Shading};
@@ -429,6 +429,10 @@ impl Mesher {
         tint: &impl Fn(Tint) -> [u8; 3],
     ) {
         let table = &look.table;
+        let own = table.state(self.states[here]);
+        // Water and a mod's fluid do not become one.
+        let same =
+            |s: &State| s.fluid == kind && s.foreign_fluid == own.foreign_fluid && (!own.foreign_fluid || s.block == own.block);
         let state = |dx: i32, dy: i32, dz: i32| {
             let at = here.wrapping_add_signed(dx as isize * STEP[0] + dy as isize * STEP[1] + dz as isize * STEP[2]);
             (table.state(self.states[at]), self.light[at])
@@ -436,10 +440,10 @@ impl Mesher {
         // How full the block next to it is. `None` for something the fluid cannot flow into.
         let level = |dx: i32, dz: i32| {
             let (s, _) = state(dx, 0, dz);
-            if s.fluid != kind {
+            if !same(s) {
                 return if s.is(flags::SOLID) { None } else { Some(0.0) };
             }
-            Some(if state(dx, 1, dz).0.fluid == kind { 1.0 } else { f32::from(s.fluid_amount) / 9.0 })
+            Some(if same(state(dx, 1, dz).0) { 1.0 } else { f32::from(s.fluid_amount) / 9.0 })
         };
         let corner = |dx: i32, dz: i32| {
             let around = [level(0, 0), level(dx, 0), level(0, dz), level(dx, dz)];
@@ -455,13 +459,18 @@ impl Mesher {
             }
             sum / weights
         };
-        let covered = state(0, 1, 0).0.fluid == kind;
+        let covered = same(state(0, 1, 0).0);
         // North west, south west, south east, north east.
         let heights = if covered { [1.0; 4] } else { [corner(-1, -1), corner(-1, 1), corner(1, 1), corner(1, -1)] };
         let (still, flowing) = if kind == Fluid::Water { (0, 1) } else { (2, 3) };
-        let [still, flowing] = [still, flowing].map(|i| look.models.fluids[i]);
-        let color = if kind == Fluid::Water { tint(Tint::Water) } else { [255; 3] };
-        let glow = if kind == Fluid::Lava { 15 } else { 0 };
+        let [mut still, mut flowing] = [still, flowing].map(|i| look.models.fluids[i]);
+        if own.foreign_fluid {
+            still = look.models.particles[usize::from(self.states[here])];
+            flowing = look.models.flowing.get(&still).copied().unwrap_or(still);
+        }
+        // Many mods use the gray pictures of water.
+        let color = if kind == Fluid::Water && still == look.models.fluids[0] { tint(Tint::Water) } else { [255; 3] };
+        let glow = if kind == Fluid::Lava { 15 } else { own.light };
         let origin = Vec3::from_array(position.map(|v| v as f32));
 
         let mut out: Vec<Face> = Vec::new();
@@ -475,7 +484,7 @@ impl Mesher {
                 let drop = |dx, dz| {
                     level(dx, dz).map_or(0.0, |other| {
                         // An empty neighbour above more of the fluid is the edge of a fall.
-                        if other == 0.0 && state(dx, -1, dz).0.fluid != kind { 0.0 } else { own - other }
+                        if other == 0.0 && !same(state(dx, -1, dz).0) { 0.0 } else { own - other }
                     })
                 };
                 [drop(1, 0) - drop(-1, 0), drop(0, 1) - drop(0, -1)]
@@ -498,7 +507,7 @@ impl Mesher {
             out.push(Face { corners, uv, layer, side: Direction::Up, light: top_light, both: true });
         }
         let below = state(0, -1, 0);
-        if below.0.fluid != kind && !below.0.is(flags::SOLID) {
+        if !same(below.0) && !below.0.is(flags::SOLID) {
             let corners = [(0.0, 1.0), (0.0, 0.0), (1.0, 0.0), (1.0, 1.0)].map(|(x, z)| Vec3::new(x, 0.001, z));
             let uv = places.map(|(x, z)| [x, z]);
             out.push(Face { corners, uv, layer: still, side: Direction::Down, light: below.1, both: false });
@@ -508,7 +517,7 @@ impl Mesher {
         {
             let [dx, _, dz] = side.normal();
             let (neighbor, light) = state(dx, 0, dz);
-            if neighbor.fluid == kind || neighbor.is(flags::SOLID) {
+            if same(neighbor) || neighbor.is(flags::SOLID) {
                 continue;
             }
             let inset = Vec3::new(dx as f32, 0.0, dz as f32) * -0.001;
@@ -618,6 +627,28 @@ mod tests {
             [0,"",1,0,0,0,0,0,0,1,0,"INVISIBLE","",0,[]],[1,"",6,0,15,1,1,1,0,0.2,1.5,"MODEL","",0,[]]]}"#;
         let table = BlockTable::parse(table).unwrap();
         Mesher::new(Arc::new(Look { table, models: Models::default(), shading: None }))
+    }
+
+    #[test]
+    fn water_and_a_fluid_of_a_mod_do_not_become_one() {
+        let state = |block: u8, fluid: &str| format!(r#"[{block},"",0,0,1,0,0,0,0,1,100,"MODEL","{fluid}",8,[]]"#);
+        let states = [state(0, ""), state(1, "water"), state(2, "mod:slush")].join(",");
+        let blocks = ["air", "water", "mod:slush"].map(|name| format!(r#"["{name}",0.6,1,1,0,false,""]"#)).join(",");
+        let table = BlockTable::parse(&format!(r#"{{"blocks":[{blocks}],"shapes":[[]],"states":[{states}]}}"#)).unwrap();
+        let mut models = Models::default();
+        models.particles = vec![0, 0, 5];
+        let mut mesher = Mesher::new(Arc::new(Look { table, models, shading: None }));
+        let mut faces = |next: u16| {
+            let mut blocks = Blocks::One(0);
+            blocks.set(Blocks::index(5, 5, 5), 1);
+            blocks.set(Blocks::index(6, 5, 5), next);
+            let sections =
+                std::array::from_fn(|i| (i == 13).then(|| Arc::new(Section { blocks: blocks.clone(), ..EMPTY.clone() })));
+            let job = Job { sections, sky_above: Light::Full, position: [0; 3], biomes: Arc::default(), nether: false };
+            mesher.mesh(&job).translucent.len()
+        };
+        // The two sides that touch, each seen from both sides.
+        assert_eq!(faces(2), faces(1) + 4);
     }
 
     #[test]

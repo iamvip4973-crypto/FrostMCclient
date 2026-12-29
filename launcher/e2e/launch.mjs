@@ -10,12 +10,12 @@ import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { invoke, launcher, open, passed, problems, shot as capture, sleep, start, step, until } from './driver.mjs';
+import { invoke, launcher, open, passed, problems, shot as capture, signedIn, sleep, start, step, until } from './driver.mjs';
 
 const output = path.join(launcher, 'e2e/output-launch');
 const shots = path.join(output, 'screenshots');
 const shot = (page, name) => capture(page, path.join(shots, `${name}.png`));
-const PLAYER = 'Frosty_1';
+let player;
 const LONG = 40 * 60_000;
 const START = 4 * 60_000;
 
@@ -113,29 +113,22 @@ try {
 		await invoke(page, 'instance_update', { id, input: { ...instance, jvm_args: '' } });
 	});
 
-	await step('the first game asks for a player name and then starts', async () => {
+	await step('a person signs in, and the first game starts', async () => {
+		player = await signedIn(page);
 		await select('Frost');
-		if ((await invoke(page, 'settings_get')).value.player_name === '') {
-			await playButton().click();
-			await page.getByRole('heading', { name: 'Play in offline mode' }).waitFor();
-			await shot(page, '01-player');
-			await page.getByRole('textbox', { name: 'Player name' }).fill(PLAYER);
-			await page.getByRole('button', { name: 'Save and play' }).click();
-		} else {
-			await playButton().click();
-		}
+		await playButton().click();
 		const begin = Date.now();
 		await stopButton().waitFor();
 		await shot(page, '02-starting');
 		const game = await reached('Frost', 'running');
 		console.log(`      a window after ${((Date.now() - begin) / 1000).toFixed(1)} s`);
-		assert.equal(game.player, PLAYER);
+		assert.equal(game.player, player);
 		assert.ok((await instanceOf('Frost')).last_played_at >= game.started_at - 5_000);
 	});
 
 	await step('the log shows the player, Fabric and Frost with its native core', async () => {
 		await logged('Frost', /Loading Minecraft 1\.21\.11 with Fabric Loader 0\.20\.1/);
-		await logged('Frost', /Setting user: Frosty_1/);
+		await logged('Frost', new RegExp(`Setting user: ${player}`));
 		await logged('Frost', /Frost Client .* initialized \(native core/);
 		await logged('Frost', /Rust native core active/);
 		await logged('Frost', /Frost modules ready/);
@@ -200,7 +193,7 @@ try {
 		click(0.5, 0.49); // Singleplayer, which goes straight to a new world when there is none
 		await sleep(4_000);
 		click(0.31, 0.93); // Create New World
-		await logged('Frost', /Frosty_1 joined the game/);
+		await logged('Frost', new RegExp(`${player} joined the game`));
 		await sleep(5_000);
 		await shot(page, '09-in-world');
 		await stopButton().click();
@@ -249,7 +242,7 @@ try {
 		const id = await select('Plain');
 		await play('Plain');
 		await reached('Plain', 'running');
-		await logged('Plain', /Setting user: Frosty_1/);
+		await logged('Plain', new RegExp(`Setting user: ${player}`));
 		assert.equal((await invoke(page, 'game_stop', { id, force: true })).error, undefined);
 		const game = await reached('Plain', 'closed', 20_000);
 		console.log(`      exit code ${game.exit_code}`);
@@ -263,7 +256,7 @@ try {
 		await select('Older');
 		await play('Older');
 		await reached('Older', 'running');
-		await logged('Older', /Setting user: Frosty_1/);
+		await logged('Older', new RegExp(`Setting user: ${player}`));
 		await logged('Older', /Created: .*atlas/);
 		await stopButton().click();
 		console.log(`      exit code ${(await reached('Older', 'closed')).exit_code}`);

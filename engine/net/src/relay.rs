@@ -2,7 +2,7 @@
 
 use std::io;
 use std::net::{Shutdown, TcpListener, TcpStream};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -42,8 +42,9 @@ impl Relay {
         Ok((Self { listener: Some(listener), packets: None, waiting: Arc::default(), compares }, port))
     }
 
-    /// The login is over: from now on packets can be passed on.
-    pub(crate) fn begin(&mut self, id: [u8; 16], name: String, server: Arc<Mutex<Output>>) {
+    /// The login is over: from now on packets can be passed on. With `guides` the listener answers the server until the game
+    /// begins, and without it there is no game.
+    pub(crate) fn begin(&mut self, id: [u8; 16], name: String, server: Arc<Mutex<Output>>, guides: bool) {
         let Some(listener) = self.listener.take() else { return };
         let (sender, packets) = channel();
         self.packets = Some(sender);
@@ -51,8 +52,11 @@ impl Relay {
         std::thread::spawn(move || {
             let Some(stream) = accept(&listener, &waiting) else { return };
             drop(listener);
-            if let Err(e) = serve(stream, id, &name, &packets, (&waiting, compares), server) {
+            if let Err(e) = serve(stream, id, &name, &packets, (&waiting, compares, guides), Arc::clone(&server)) {
                 eprintln!("the listener has gone: {e}");
+                if guides {
+                    let _ = lock(&server).stream.shutdown(Shutdown::Both);
+                }
             }
         });
     }
@@ -89,13 +93,13 @@ fn serve(
     id: [u8; 16],
     name: &str,
     packets: &Receiver<Vec<u8>>,
-    (waiting, can_compare): (&AtomicUsize, bool),
+    (waiting, can_compare, guides): (&AtomicUsize, bool, bool),
     server: Arc<Mutex<Output>>,
 ) -> io::Result<()> {
     stream.set_nonblocking(false)?;
     stream.set_nodelay(true)?;
     stream.set_read_timeout(Some(Duration::from_secs(30)))?;
-    let output = Mutex::new(Output { stream: stream.try_clone()?, threshold: -1, playing: false });
+    let output = Mutex::new(Output::new(stream.try_clone()?));
     let mut input = Input::new(stream.try_clone()?);
     let bad = |_: Stop| io::Error::from(io::ErrorKind::InvalidData);
     // Its handshake and its name, which Frost knows already.
@@ -120,8 +124,11 @@ fn serve(
     // It says nothing for long while it loads.
     stream.set_read_timeout(None)?;
     let (agreed, agreements) = channel();
+    // The server has said everything before the game.
+    let over = Arc::new(AtomicBool::new(!guides));
+    let is_over = Arc::clone(&over);
     std::thread::spawn(move || {
-        let _ = answers(&mut input, &server, &agreed);
+        let _ = answers(&mut input, &server, &agreed, &is_over);
     });
     let mut result = Ok(());
     let mut playing = false;
@@ -134,6 +141,9 @@ fn serve(
         // Fabric compares the numbers in its own time, and can only answer before the end of the configuration.
         if turns && std::mem::take(&mut compares) && agreements.recv_timeout(Duration::from_secs(20)).is_err() {
             eprintln!("the listener has not compared the numbers of the mods");
+        }
+        if turns {
+            over.store(true, Ordering::Relaxed);
         }
         result = send(&output, &Writer(packet));
         if result.is_err() {
@@ -153,14 +163,25 @@ fn serve(
 }
 
 /// Passes on what a listener may say.
-fn answers(input: &mut Input, server: &Mutex<Output>, agreed: &Sender<()>) -> Result<(), Stop> {
+fn answers(input: &mut Input, server: &Mutex<Output>, agreed: &Sender<()>, is_over: &AtomicBool) -> Result<(), Stop> {
     let mut playing = false;
+    // A listener that guides is the one who ends the talk before the game.
+    let mut guides = !is_over.load(Ordering::Relaxed);
     loop {
         let (id, start) = input.read()?;
         match (playing, id) {
             (false, 3) | (true, 16) => {
+                if std::mem::take(&mut guides) {
+                    send(server, &Writer::packet(3))?;
+                }
                 playing = !playing;
                 let _ = agreed.send(());
+            }
+            // What it says after the end would come too late for a server that has got the end from it.
+            (false, 2 | 5) if guides && !is_over.load(Ordering::Relaxed) => {
+                if id == 5 || Reader::new(&input.packet[start..]).string()? != "minecraft:brand" {
+                    send(server, &Writer(input.packet.clone()))?;
+                }
             }
             (false, 2) if Reader::new(&input.packet[start..]).string()? == SYNCED => drop(agreed.send(())),
             (true, id) if ANSWERS.contains(&id) => {
@@ -198,7 +219,7 @@ mod tests {
     fn a_listener_that_comes_late_hears_everything_and_may_say_little() {
         let (to_server, server) = pair();
         let (mut relay, port) = Relay::open(true).unwrap();
-        relay.begin([7; 16], "Frost".into(), Arc::new(Mutex::new(Output { stream: to_server, threshold: -1, playing: false })));
+        relay.begin([7; 16], "Frost".into(), Arc::new(Mutex::new(Output::new(to_server))), false);
         let long: Vec<u8> =
             std::iter::once(9).chain((0..3 << 20).map(|i: u32| (i.wrapping_mul(2_654_435_761) >> 24) as u8)).collect();
         relay.pass(&[8, 1, 2]);
@@ -207,7 +228,7 @@ mod tests {
         relay.pass(&long);
 
         let stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
-        let out = Mutex::new(Output { stream: stream.try_clone().unwrap(), threshold: -1, playing: false });
+        let out = Mutex::new(Output::new(stream.try_clone().unwrap()));
         let mut heard = Input::new(stream);
         send(&out, &Writer::packet(0)).unwrap();
         send(&out, &Writer::packet(0)).unwrap();
@@ -255,5 +276,51 @@ mod tests {
         // The end of the connection to the server is the end here.
         drop(relay);
         assert!(heard.read().is_err());
+    }
+
+    #[test]
+    fn a_guide_answers_until_the_game_begins() {
+        let (to_server, server) = pair();
+        let (mut relay, port) = Relay::open(false).unwrap();
+        relay.begin([7; 16], "Frost".into(), Arc::new(Mutex::new(Output::new(to_server))), true);
+        let stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        let out = Mutex::new(Output::new(stream.try_clone().unwrap()));
+        let mut heard = Input::new(stream);
+        for packet in [&Writer::packet(0), &Writer::packet(0), &Writer::packet(3)] {
+            send(&out, packet).unwrap();
+        }
+        lock(&out).threshold = COMPRESSED;
+        heard.read().unwrap();
+        heard.read().unwrap();
+        heard.compressed = true;
+
+        let answer = Writer::packet(2).string("a:b").u8(5);
+        let pong = Writer::packet(5).raw(&[0; 4]);
+        for packet in [&Writer::packet(2).string("minecraft:brand"), &answer, &pong] {
+            send(&out, packet).unwrap();
+        }
+        let mut said = Input::new(server);
+        for expected in [&answer, &pong] {
+            said.read().unwrap();
+            assert_eq!(said.packet, expected.0);
+        }
+        // The server has said everything, so only the end is answered.
+        relay.pass(&[3]);
+        heard.read().unwrap();
+        send(&out, &answer).unwrap();
+        send(&out, &Writer::packet(3)).unwrap();
+        said.read().unwrap();
+        assert_eq!(said.packet, [3]);
+        // Then it is a listener like others.
+        send(&out, &Writer::packet(22).string("a:b")).unwrap();
+        said.read().unwrap();
+        assert_eq!(said.packet, Writer::packet(22).string("a:b").0);
+        // Without it the stay ends.
+        lock(&out).stream.shutdown(Shutdown::Both).unwrap();
+        for _ in 0..200 {
+            relay.pass(&[1, 2]);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(said.read().is_err());
     }
 }

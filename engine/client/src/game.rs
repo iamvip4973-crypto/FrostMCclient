@@ -8,7 +8,7 @@ use std::sync::mpsc::TryRecvError;
 use std::time::{Duration, Instant};
 
 use frost_assets::{Biome, ColorMaps};
-use frost_net::{Change, Closed, Connection, Event, Item, Listed, Nbt, SoundPlace, Spawn, Writer, send};
+use frost_net::{Change, Closed, Commands, Connection, Event, Item, Listed, Nbt, SoundPlace, Spawn, Writer, send};
 use frost_physics::{Abilities, Body, Input, Surfaces, World};
 use frost_render::{Look, Terrain};
 use frost_world::ChunkMap;
@@ -153,6 +153,8 @@ pub struct Game {
     pub(crate) next_screen: Option<Screen>,
     /// Minecraft's own client listens and shows the windows of mods.
     pub guest_shows: bool,
+    /// What mods draw with their own code, as Minecraft's client next to Frost says.
+    pub shapes: crate::guest::Shapes,
     /// Addresses of the server with their names.
     pub(crate) links: Vec<(Nbt, String)>,
     /// The list of players is shown.
@@ -248,6 +250,8 @@ pub struct Game {
     pub watched: Option<i32>,
     pub named: Rc<Named>,
     pub(crate) registries: HashMap<String, Vec<(String, Nbt)>>,
+    /// Those of the server.
+    commands: Commands,
     pub(crate) environment: Environment,
     pub weather: Weather,
     pub(crate) ride: Ride,
@@ -325,6 +329,7 @@ impl Game {
             close_later: false,
             next_screen: None,
             guest_shows: false,
+            shapes: Default::default(),
             links: Vec::new(),
             show_list: false,
             told: Told::default(),
@@ -368,6 +373,7 @@ impl Game {
             watched: None,
             named: Rc::default(),
             registries: HashMap::new(),
+            commands: Commands::default(),
             environment: Environment::default(),
             weather: Weather::default(),
             ride: Ride::default(),
@@ -511,6 +517,17 @@ impl Game {
         self.show_changes(terrain);
     }
 
+    /// Of the server, or of a mod in Minecraft's client next to Frost.
+    pub fn sound_or_particles(&mut self, event: Event) {
+        match event {
+            Event::Particles { kind, details, position, spread, speed, count } => {
+                self.particle_cloud(kind, &details, position, spread, speed, count);
+            }
+            Event::Sound { id, name, source, at, volume, pitch, .. } => self.server_sound(id, name, source, at, [volume, pitch]),
+            _ => {}
+        }
+    }
+
     fn handle(&mut self, event: Event, terrain: &mut Terrain) {
         match event {
             Event::Registry { id, entries } => {
@@ -564,6 +581,12 @@ impl Game {
             Event::TitlesCleared { reset } => {
                 let times = if reset { Titles::default().times } else { self.titles.times };
                 self.titles = Titles { times, bar: std::mem::take(&mut self.titles.bar), ..Titles::default() };
+            }
+            Event::Commands(data) => {
+                self.commands = Commands::read(&data, self.facts.names("command_argument_type")).unwrap_or_else(|e| {
+                    eprintln!("the server's commands: {e:?}");
+                    Commands::default()
+                });
             }
             Event::Suggestions { id, start, length, texts } => {
                 if let Screen::Chat(writing) = &mut self.screen {
@@ -830,9 +853,7 @@ impl Game {
                 }
                 ids.iter().for_each(|id| drop(self.crowd.all.remove(id)));
             }
-            Event::Particles { kind, details, position, spread, speed, count } => {
-                self.particle_cloud(kind, &details, position, spread, speed, count);
-            }
+            Event::Particles { .. } | Event::Sound { .. } => self.sound_or_particles(event),
             Event::LevelEvent { kind, pos, data } => self.level_event(kind, pos, data),
             Event::Explosion { center, radius, blocks, particle, sound, debris, push } => {
                 self.player.body.velocity += push.map_or(DVec3::ZERO, DVec3::from);
@@ -846,7 +867,6 @@ impl Game {
                 }
                 self.scatter(center.into(), radius, blocks, &debris);
             }
-            Event::Sound { id, name, source, at, volume, pitch, .. } => self.server_sound(id, name, source, at, [volume, pitch]),
             Event::SoundStopped { source, name } => self.orders.push(Order::Stop { name, source }),
             Event::Cracks { by, pos, stage } if stage < 10 => {
                 self.cracks.insert(by, (pos, stage, self.ticks));
@@ -1270,8 +1290,11 @@ impl Game {
 
     /// Chat, or a command with a slash.
     pub fn say(&self, text: &str) {
-        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
-        self.send(&text.strip_prefix('/').map_or_else(|| send::chat(text, now), send::command));
+        let now = crate::system::now_ms();
+        match text.strip_prefix('/') {
+            Some(command) => self.connection.command(command, &self.commands, now),
+            None => self.connection.say(text, now),
+        }
     }
 
     /// The outline of the block that the player looks at, and its cracks.

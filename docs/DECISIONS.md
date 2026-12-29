@@ -1217,17 +1217,110 @@ Date: 2026-12-28. Status: accepted.
 
 **Consequences.** A new version of Minecraft moves the newest form; the one before gets a table of differences.
 
-## ADR-0059: A static website that computes its numbers
+## ADR-0059: Mods draw their creatures and special blocks themselves, Frost shows the result
 
-**Status:** Accepted (2026-12-26).
+Date: 2026-12-28. Status: accepted. Adds to ADR-0039 and ADR-0047.
 
-- **Plain TypeScript, CSS and Vite**, with the launcher's versions and fonts. No React: two pages with four interactive parts do not need it. No chart library: bars are HTML, flights a canvas.
-- **Numbers are computed from the benchmark's own file** and tested against the report. Alternative: typing them in, which goes wrong at the next measurement.
-- **All recorded frames are shown** (247 KB), not a chosen flight, so that nobody has to trust our choice.
-- **The landscapes are painted by the launcher's code.** Alternative: videos, which are larger and could differ from the product.
-- **Comparisons name where Frost loses.** The owner asked for "why we are better"; one PC and our own measurement do not carry more than that.
+**Context.** A mod's creature is drawn by the mod's own code, which only runs inside Minecraft. Frost showed its spawn egg instead, and an item for blocks without a model. Frost's part inside Minecraft also only fitted 26.4 and 26.4.1.
 
-## ADR-0060: Open source under GPL-3.0, in a new repository
+**Decisions.**
+
+- The hidden client asks the mod's own renderer to draw, catches the finished corners (`Shapes.java`) and sends them to Frost, once for each picture that it draws. Frost keeps them until the next ones and draws them with its own light and shadows.
+- Only what Frost cannot draw itself: creatures and blocks that do not belong to Minecraft, within 48 blocks, 64 at most, in one message for all of them.
+- Until the hidden client has started, and without it, the spawn egg and the item stay.
+- The sources of Frost's part inside Minecraft mark the lines that differ between versions (`//? 26.3..`). Frost picks the fitting ones, and the player's PC compiles them.
+- Fabric Loader is the newest one in Minecraft's folder that has all of its libraries.
+
+**Alternatives.** *Reading the mods' model classes and moving them in Rust:* each mod has its own code for movement, which would have to be rewritten. *Pictures of the creatures instead of corners:* no depth, wrong from every other side. *One set of sources for each version:* the same change in four places.
+
+**Consequences.** Such creatures move as often as the hidden client draws, not with each frame of Frost. They need that client, so they do not show on Frost's own world server.
+
+## ADR-0060: Own worlds with NeoForge and Forge, and the hidden client speaks for Frost
+
+Date: 2026-12-28. Status: accepted. Adds to ADR-0047.
+
+**Context.** Mods with blocks and items must run in the server of the world. Until now only Fabric's did. NeoForge and Forge servers also ask a client many questions of their own before they let it in: which channels, registries, settings and features it has.
+
+**Decisions.**
+
+- A world runs with one loader: the first whose mods bring blocks or items, else the first with other mods for worlds. Minecraft cannot run two in one server. The mods of the others rest there.
+- The server starts from the client that the loader's own installer has put together on the player's PC. For NeoForge a folder of hard links gives its files the names that its server start looks for. Nothing more is downloaded.
+- The hidden client of the same loader, with the same mods, answers the server's questions while joining. Frost only passes them on. It reads two of the server's messages itself, the ones with the numbers of blocks and items (`engine/net/src/loaders.rs`), and compares them with its own.
+- The facts about blocks and items are read by the same `FrostPrepare` as before, inside a client of that loader, because the loader decides how mods register.
+- The form of the messages comes from watching each loader's own client and server talk. The loaders' sources (LGPL) were not read for it.
+
+**Alternatives.** *Frost answers by itself:* the questions depend on each mod and change with each version of the loader. *Turning the check off in the server:* mods rely on what is agreed there. *The loader's server installer:* one more download with nothing new in it.
+
+**Consequences.** Such a world cannot be entered before the hidden client has started; Fabric worlds can. If that client fails while joining, Frost leaves and says so.
+
+## ADR-0061: Sounds, particles and fluids of mods
+
+Date: 2026-12-29. Status: accepted. Adds to ADR-0059.
+
+**Context.** Sounds and particles that the server sends already reach Frost. But a cooking pot boils and steams only in the code that the mod runs in the player's client. How a fluid is drawn is also in that code.
+
+**Decisions.**
+
+- The hidden client knows whose turn it is: the block, block entity or creature that it is running. Sounds and particles made while that belongs to a mod go to Frost, in the same form that the server uses for its own. Those of Minecraft's blocks are left out, because Frost makes them itself.
+- A mod's fluid looks like the particle picture of its block model, which every block has to name. The picture for flowing is found by its usual name (`still`, `flow` or `flowing`). It does not merge with water.
+
+**Alternatives.** *Everything that the hidden client plays:* what the server sends would be heard twice. *Asking the mod's code for the fluid's pictures:* Frost builds the world before the hidden client is ready, and each loader keeps them elsewhere.
+
+**Consequences.** A sound made after a mod's turn, for example from a timer of its own, is not heard. A fluid with a colour from code keeps the colour of its picture.
+
+## ADR-0062: Microsoft sign-in, and offline play after it
+
+Date: 2026-12-29. Status: accepted. Replaces ADR-0022. The owner asked for the sign-in and to "leave the option for players to play offline".
+
+**Context.** Mojang approves an app for its servers only if it checks that players own the game and does not let them skip that. The owner has registered the app at Microsoft and sent Mojang's form. The approval takes an unknown time.
+
+**Decisions.**
+
+- The player signs in on Microsoft's own page with a short code that the launcher shows (OAuth device code). Frost never sees a password and needs no web server or browser part. The app has no secret; its id is public.
+- One sign-in that proves ownership of Minecraft: Java Edition allows offline play from then on, with the account's name and id and without a token. The player chooses with a switch. Without any such sign-in no game starts.
+- Until Mojang approves, that would leave us without a launcher to test. A build with `FROST_PRIVATE_TEST` set also starts games under a made-up name, as before. The default is the strict one, so a forgotten setting never makes an open release.
+- Only Microsoft's token for signing in again is kept, with name and id, in one file that Windows encrypts for the user (DPAPI). Minecraft's token stays in memory. The window never gets either. Redirects are not followed, so no token goes to another server.
+- An account that no longer owns the game is signed out the next time Frost asks. Other refusals, such as an expired sign-in, leave offline play as it is.
+
+**Alternatives.** *A browser that comes back to the launcher (authorization code):* smoother, but needs a listening port and a registered address. *A sign-in page inside the launcher:* players should not type a Microsoft password into other programs. *Offline play for everyone:* against Mojang's rules, and it would cost the approval. *Checking the signature of the ownership answer:* it comes straight from Mojang over TLS; whoever can change that on their own PC can also change Frost.
+
+**Consequences.** The first start needs internet and an account. Players without a Microsoft account that owns the game can't use a public build.
+
+**Sources,** read 2026-12-29: [Microsoft on device codes](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-device-code), [Minecraft Wiki on the steps through Xbox Live](https://minecraft.wiki/w/Microsoft_authentication).
+
+## ADR-0063: Servers with accounts in Frost Native
+
+Date: 2026-12-29. Status: accepted.
+
+**Context.** Servers that check accounts encrypt the connection and ask Mojang whether the player has announced the visit. Many also want signed chat. Up to 26.3 the keys are agreed on with RSA; 26.4 does it with X25519, and no public page describes that yet.
+
+**Decisions.**
+
+- The launcher hands name, id and token to Frost through its input, not the command line, which every program on the PC can read. Frost keeps the token in memory. The hidden client for mods never gets it: Frost relays the server to it.
+- `engine/net` knows no token and no web address. It gets a function that announces the visit, and the key for the chat.
+- The way of 26.4 is written from facts: which values, in which order, under which labels. They were learned from the Azalea project (MIT). Azalea says its file is a port of Minecraft's own code, so nothing of its code was taken over, only what both sides must send to understand each other. What settles that it is right is a running server.
+- New libraries, all looked up on crates.io on 2026-12-29: aes 0.9.4, cfb8 0.9.1, rsa 0.10.0, x25519-dalek 3.0.0, hmac 0.13.0, hkdf 0.13.0, getrandom 0.4.4. Cryptography is not a place for own code. `rsa` needs its old form PKCS #1 v1.5 switched on, because the protocol uses it; Frost only encrypts and signs with it, which is not what the known attack on it needs.
+- Frost says of no message that it has seen it, but tells the server how many came. Servers need the number, or they throw the player out after some thousands.
+
+**Alternatives.** *Windows' own cryptography:* no libraries, but unsafe code, and nothing for other systems. *Leaving out signed chat:* a vanilla server with its usual settings then lets nobody speak.
+
+**Consequences.** Messages can't be reported to Mojang from Frost. What is said in a command such as `/msg` is signed as well; for that Frost reads the server's list of commands. Behind `execute run` the servers of Minecraft expect no signature, so there is none.
+
+## ADR-0064: No play without an account, in no build
+
+Date: 2026-12-29. Status: accepted by the owner. Changes ADR-0062, which let builds with `FROST_PRIVATE_TEST` start games under a made-up name.
+
+**Context.** Mojang refused the app. Its mail names no single reason, but asks to check among other things that "Offline or local-username profiles" are no way around the ownership check, for test builds too. The public repository then said that Frost starts Minecraft under a chosen name.
+
+**Decisions.**
+
+- The launcher has one way to a game: an account that was seen to own Minecraft. The build variable, the player name setting and the id made from a name are gone. Offline play after the check stays.
+- Frost Native plays only for a player whom the launcher names. Its name option and the field in its settings are gone. `--script` (no window, no input) and `--flight` (a measured flight) still run alone, because nobody can play in them.
+- Tests that open a game wait for a person who signs in. The others check that nothing opens.
+
+**Consequences.** Until Mojang approves the app, nobody plays through the launcher, the owner included. Frost is open source, so somebody can build a version without the check; Frost itself offers none. Worlds that were played under a made-up name keep that player's inventory under the old name.
+
+## ADR-0065: Open source under GPL-3.0, in a new repository
 
 **Status:** Accepted (owner's decision, 2026-12-28).
 
@@ -1238,17 +1331,26 @@ Date: 2026-12-28. Status: accepted.
   pushed to the public one; only the files go there, with the GitHub address `…@users.noreply.github.com`.
 - **Checked:** the licences of our libraries fit (`docs/native/THIRD_PARTY.md`). No legal advice was taken.
 
+## ADR-0066: A static website that computes its numbers
+
+**Status:** Accepted (2026-12-26).
+
+- **Plain TypeScript, CSS and Vite**, with the launcher's versions and fonts. No React: two pages with four interactive parts do not need it. No chart library: bars are HTML, flights a canvas.
+- **Numbers are computed from the benchmark's own file** and tested against the report. Alternative: typing them in, which goes wrong at the next measurement.
+- **All recorded frames are shown** (247 KB), not a chosen flight, so that nobody has to trust our choice.
+- **The landscapes are painted by the launcher's code.** Alternative: videos, which are larger and could differ from the product.
+- **Comparisons name where Frost loses.** The owner asked for "why we are better"; one PC and our own measurement do not carry more than that.
+
 ## Open questions for the owner
 
 1. **Minecraft version strategy** (ADR-0002).
-2. **License.** Decided: GPL-3.0 (ADR-0060).
+2. **License.** Decided: GPL-3.0 (ADR-0065).
 3. **Mod id / package.** Using `frostclient` and `dev.frostclient`. Change now
    if you prefer something else; it gets expensive later (JNI symbol names
    include the package).
 4. **Distribution.** The launcher exists since M3A (ADR-0015), but has no installer, code
    signing or update mechanism (Milestone 7).
-5. **Offline mode in public releases** (ADR-0022). Recommended: only after one Microsoft sign-in
-   with a licence check.
+5. **Offline mode in public releases**: decided, see ADR-0062 and ADR-0064.
 6. **Online services** (accounts, cosmetics, friends) are out of scope so far;
    they need a backend and Microsoft auth handling, with serious security work.
 7. **Frost Native before a public release** (ADR-0032, ADR-0033): open legal

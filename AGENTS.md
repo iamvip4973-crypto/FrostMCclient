@@ -92,7 +92,8 @@ native/src/ffi.rs                                  JNI exports only, no logic
 launcher/src-tauri/                                Launcher backend (Rust): database, instances, commands
 launcher/src-tauri/src/install/                    Installation engine: Minecraft, Fabric, Java, Frost, repair
 launcher/src-tauri/capabilities/main.json          Everything the launcher's window is allowed to call
-launcher/src-tauri/src/launch/                     Starting the game: offline player, command line, log, crashes
+launcher/src-tauri/src/account.rs                  Microsoft sign-in, ownership check, the encrypted account file
+launcher/src-tauri/src/launch/                     Starting the game: command line, log, crashes
 launcher/src/                                      Launcher interface (React, TypeScript)
 launcher/e2e/                                      Tests that drive the real built launcher
 website/                                           Marketing site and public benchmark report (docs/WEBSITE.md)
@@ -106,6 +107,10 @@ engine/assets/                                     Textures, block models, biome
 engine/render/                                     Section meshes (`mesh.rs`), visibility and buffers (`terrain.rs`), wgpu
 engine/shaders/                                    Shader packs as files: settings, conditions, lists of blocks. `test-pack` is our own
 engine/render/src/shaded/                          Draws the world through a shader pack, with OpenGL (ADR-0055). Nothing of it exists without a pack
+engine/net/src/secure.rs                           Encryption, proof of the account and signed chat for servers with accounts
+engine/net/src/commands.rs                         The server's commands, read to find what the player says in one
+engine/client/src/account.rs                       The account that the launcher hands over. Talks to Mojang
+engine/tools/accounts.mjs                          Stands in for Mojang, to test servers with accounts on this computer
 engine/client/src/shaders.rs, menu/looks.rs        Which shader pack is on, and its pages
 engine/physics/                                    Movement and collision: walking, swimming, elytra; `ride.rs` boats and mounts
 engine/render/src/scene.rs, atlas.rs               What is built anew each frame, and the one picture it takes its parts from
@@ -121,7 +126,7 @@ engine/client/src/market.rs, menu/shop.rs          Frost Discover in the game: t
 engine/client/src/loaders.rs                       Fabric, NeoForge, Forge, Quilt: found, started, installed (ADR-0047)
 engine/client/src/java_mods.rs                     Java mods: the list, on and off, and where each one runs
 engine/client/src/guest.rs, engine/guest/          Minecraft's own client, hidden next to Frost, for mods that show something. One for each loader
-engine/net/src/relay.rs                            Lets that client hear the server
+engine/net/src/relay.rs                            Lets that client hear the server, and answer a NeoForge or Forge server while joining (ADR-0060)
 engine/client/src/backdrop.rs                      The banners, the same as in launcher/src/art/scene.ts (one test file for both)
 engine/client/src/shell.rs, menu.rs                What outlives one world: Frost's pages, joining and leaving
 engine/client/src/modules.rs, panels.rs            Frost's modules and the parts of the HUD that they draw
@@ -130,7 +135,7 @@ engine/client/fonts/                               Frost's fonts (OFL 1.1), the 
 engine/prepare/FrostPrepare.java                   Reads block and model facts from the user's own Minecraft
 engine/prepare/FrostPrepareMods.java               The same with the player's Fabric mods, for their blocks and items
 engine/client/src/contents.rs                      Loads blocks, items, pictures and words, for each set of mods
-engine/tools/content-mod/                          Our own test mod: three blocks, an item, a line on the screen, a page
+engine/tools/content-mod/                          Our own test mod: three blocks, a fluid, an item, a creature, a line on the screen, a page
 engine/alloy/                                      Hosts the JVM: native methods, event batches, shared memory
 engine/java/                                       Separate Gradle build: Java façade, Fabric host, test mods
 engine/tools/ModSurvey.java                        Counts how deeply a mod jar depends on Minecraft
@@ -155,8 +160,8 @@ Full instructions are in `README.md`. The short version:
 | Put Frost Native into the launcher | `cd engine && cargo build --release --locked -p frost-client`, then `cd launcher && npm run native:stage` |
 | Launcher build | `cd launcher && npm ci && npm run app:build` |
 | Real installation test (about 1 GB) | `cd launcher && npm run e2e:install` |
-| Real start test (opens Minecraft, about 1.2 GB) | `cd launcher && npm run e2e:launch` |
-| Frost Native from the launcher (opens Frost, about 700 MB) | `cd launcher && npm run e2e:native` |
+| Real start test (a person signs in; opens Minecraft, about 1.2 GB) | `cd launcher && npm run e2e:launch` |
+| Frost Native from the launcher (about 700 MB; opens it only with `FROST_E2E_SIGN_IN=1` and a person who signs in) | `cd launcher && npm run e2e:native` |
 | Launcher tests | `cd launcher && npm run typecheck && npm test && npm run e2e`; `cargo test --locked` in `launcher/src-tauri` |
 | Launch dev client | `./gradlew runClient` |
 | In-game test | `./gradlew runClientGameTest` |
@@ -253,8 +258,10 @@ target and why in the mixin class Javadoc. Observe rather than cancel. Keep
   disk through `install/paths.rs`. The only downloaded program that is ever run is the Java
   of an installed instance, to start its game.
 - Never commit anything from `library/`, `e2e/output*` or `src-tauri/frost/`.
-- Games start in offline mode only (ADR-0022). No sign-in or token storage until the owner
-  starts that milestone, and nothing that gets an offline player past an account check.
+- Who plays is decided in `account.rs` only (ADR-0062). A game needs one sign-in that proved ownership of Minecraft;
+  after it, offline play is allowed. No build, option or setting starts a game under a made-up
+  name, not for tests either (ADR-0064). Frost Native plays without the launcher's word only in `--script` and `--flight`, where nobody can play.
+- Tokens never reach the window, a log, the database or an error message. Nothing gets an offline player past an account check.
 
 ## 5b. Frost Native rules (`engine/`)
 

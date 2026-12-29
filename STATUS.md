@@ -20,7 +20,9 @@ The native Rust client in `engine/`. Frost Classic (the Fabric mod) is in `docs/
 | What creatures do | sit, sleep, eat, roll up, cast, swell; larger or smaller than usual | scripts, pictures of the common ones |
 | Fabric mods on the server of own worlds | Fabric API, Lithium, FerriteCore, EntityCulling load and the world can be played | script, server log |
 | Mods with new blocks and items, own worlds | shown, placed, broken, in the creative inventory; switched between worlds; the mods' own windows | our own test mod, Farmer's Delight, Ecologics, CC: Tweaked; scripts, pictures |
-| Mods that show something | lines on the screen, keys and pages, on servers and in own worlds, through Minecraft's hidden client | our own test mod, Xaero's Minimap, Jade, AppleSkin in an own world; scripts, pictures |
+| The same with NeoForge or Forge (ADR-0060) | blocks, items and windows, one loader for each world | Tom's Simple Storage on NeoForge, Storage Delight on Forge; scripts, pictures |
+| Mods that show something | lines on the screen, keys and pages, on servers and in own worlds, through Minecraft's hidden client; 26.1 to 26.4.1 | our own test mod, Xaero's Minimap, Jade, AppleSkin in an own world; scripts, pictures |
+| Creatures and special blocks of mods | drawn by the mod, shown by Frost (ADR-0059) | our own test creature on 26.4; unit test, pictures |
 | Minecraft's menus on request | the look of all pages; the real pause menu when client mods run | scripts, pictures, a test mod with a button |
 | Alloy Resolver | loaders, versions, missing and unfit mods, what runs where, in plain words | unit tests, pages of launcher and game |
 | Frost Discover | search, pages of projects, installing with dependencies, updates, removing, undo; in launcher and game | unit tests with a server of our own; searching, icons and pages with the real Modrinth; four real mods and a resource pack installed in the game |
@@ -49,16 +51,18 @@ What the directive asks for and how much of it is there: `docs/native/FEATURES.m
 7. [x] Native interface, HUD, modules, profiles
 8. [x] Riding, elytra, pistons
 9. [x] Singleplayer through a local Java server
-10. [ ] Java mods. Done: Fabric mods on the server of own worlds; new blocks and items, HUD, keys and pages (own test mod, Xaero's Minimap, Jade, AppleSkin), windows of mods (ADR-0049); mods for Fabric, NeoForge and Forge at once (ADR-0047). Next: what mods draw in the world, among them their creatures
+10. [ ] Java mods. Done: Fabric mods on the server of own worlds; new blocks and items, HUD, keys and pages (own test mod, Xaero's Minimap, Jade, AppleSkin), windows of mods (ADR-0049); mods for Fabric, NeoForge and Forge at once (ADR-0047); creatures and special blocks (ADR-0059); own worlds with NeoForge or Forge (ADR-0060); sounds, particles and fluids (ADR-0061). Next: what mods draw freely in the world
 11. [ ] A world server in Rust instead of Java. Done: land, building, survival, common animals and monsters. Also growing crops and trees, buildings (without strongholds, monuments and mansions), spawners, villagers who work and trade, redstone. Next: a comparison with Horizon (`docs/native/WORLD_SERVER.md`)
 12. [x] Benchmark against vanilla, Sodium, the full stack and Horizon
 
-After that: Microsoft sign-in, SDK, Quilt when it has a version for 26.4.1, and the list of known issues.
+Sign-in, encryption, joining servers with accounts and signed chat are built (ADR-0062, ADR-0063), but not tried with a real account.
+
+After that: SDK, Quilt when it has a version for 26.4.1, and the list of known issues.
 
 ## Blocked
 
 - CurseForge in Frost Discover needs a key of the owner and an answer about CurseForge's terms (ADR-0045).
-- Servers with accounts need the Microsoft sign-in, which needs an app registration by the owner. Offline servers work.
+- Playing through the launcher needs Mojang's approval of the app. Mojang refused it on 2026-12-29 (ADR-0064); the owner applies again.
 
 ## Performance
 

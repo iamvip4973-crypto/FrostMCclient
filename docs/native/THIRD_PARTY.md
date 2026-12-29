@@ -18,6 +18,7 @@ Libraries the native client uses directly. `engine/Cargo.lock` has the exact ver
 | ureq, native-tls | MIT or Apache-2.0 | Downloading resource packs of servers, with Windows' own TLS |
 | sha1 | MIT or Apache-2.0 | Checking them |
 | sha2 | MIT or Apache-2.0 | Checking files of Frost Discover |
+| aes, cfb8, rsa, x25519-dalek, hmac, hkdf, getrandom | MIT or Apache-2.0 (x25519-dalek BSD-3-Clause) | Encrypted connections and signed chat (crates.io, 2026-12-29) |
 | toml | MIT or Apache-2.0 | Reading what Forge and NeoForge mods say about themselves |
 | image-webp | MIT or Apache-2.0 | Icons and screenshots in Frost Discover |
 | base64 | MIT or Apache-2.0 | Reading where skins are (came with ureq already) |
@@ -48,4 +49,4 @@ NeoForge and Forge (both LGPL-2.1) are not part of Frost. The client downloads t
 
 **Review of 2026-12-26.** All libraries of `engine/`, `launcher/` and `native/` allow our use: MIT, Apache-2.0, BSD, Zlib, ISC, Unlicense, BSL-1.0, CC0, Unicode-3.0, OFL-1.1 (fonts), and
 MPL-2.0 (symphonia, triple_buffer, cssparser, selectors, dtoa-short, option-ext; unchanged). None is GPL or LGPL. `tools/release.mjs` writes the list and the texts for each release. Asked at
-osv.dev for all 974 packages: no known vulnerability; unmaintained are ttf-parser, chrono, zbus_names, zvariant (the last two only on Linux). Frost itself is under GPL-3.0 (ADR-0060), which fits all of these.
+osv.dev for all 974 packages: no known vulnerability; unmaintained are ttf-parser, chrono, zbus_names, zvariant (the last two only on Linux). Frost itself is under GPL-3.0 (ADR-0065), which fits all of these.

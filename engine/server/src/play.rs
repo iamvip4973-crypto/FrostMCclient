@@ -279,7 +279,7 @@ fn welcome(stream: TcpStream, facts: &Facts, name: &str, number: u32) -> Result<
     stream.set_nodelay(true)?;
     stream.set_read_timeout(Some(Duration::from_secs(30)))?;
     stream.set_write_timeout(Some(Duration::from_secs(10)))?;
-    let output = Arc::new(Mutex::new(Output { stream: stream.try_clone()?, threshold: -1, playing: false }));
+    let output = Arc::new(Mutex::new(Output::new(stream.try_clone()?)));
     let send = |packet: &Writer| frost_net::write(&output, packet);
     let mut input = Input::new(stream);
     let mut expect = |wanted: i32| -> Result<Vec<u8>, Stop> {

@@ -11,6 +11,7 @@ use serde::Serialize;
 use tauri::{AppHandle, State, Window};
 use tauri_plugin_dialog::DialogExt;
 
+use crate::account::{self, Accounts};
 use crate::catalog::{self, Catalog, Loader};
 use crate::error::{AppError, IoContext, Result};
 use crate::install::job::{Context, Kind};
@@ -18,6 +19,7 @@ use crate::install::net::Http;
 use crate::install::{self, fabric, frost};
 use crate::instances::{self, InstallState, Instance};
 use crate::launch::command::{self, Choices, Prepared};
+use crate::launch::player::Player;
 use crate::settings::{self, Settings};
 use crate::{content, db, downloads, folders, hardware, java, launch};
 
@@ -26,6 +28,7 @@ pub struct Backend {
     context: Context,
     downloads: downloads::Manager,
     games: launch::Manager,
+    accounts: Accounts,
     /// Held while a task or a game is started, so neither begins under the other.
     starting: Mutex<()>,
     total_memory_mb: u32,
@@ -57,6 +60,7 @@ impl Backend {
                 tasks,
             ),
             games: launch::Manager::new(games),
+            accounts: Accounts::open(home.join("account.bin"))?,
             starting: Mutex::default(),
             context,
             total_memory_mb,
@@ -136,11 +140,27 @@ impl Backend {
         Ok(instance)
     }
 
-    /// Starts the installed game in offline mode.
-    fn play(&self, id: &str) -> Result<()> {
+    /// Who plays. Asks Microsoft when the player wants to be online.
+    async fn player(&self) -> Result<Player> {
+        let settings = self.settings()?;
+        match self.accounts.offline() {
+            Some(player) if settings.play_offline => Ok(player),
+            Some(_) => self.accounts.online().await.map_err(|error| match error {
+                AppError::Network(message) => AppError::Network(format!(
+                    "{message} You can still play: turn on \"Play offline\" under your name."
+                )),
+                other => other,
+            }),
+            None => Err(AppError::SignIn(
+                "Sign in with Microsoft first. After that you can also play offline.".to_owned(),
+            )),
+        }
+    }
+
+    /// Starts the installed game.
+    fn play(&self, id: &str, player: &Player) -> Result<()> {
         let _starting = self.starting.lock().unwrap_or_else(PoisonError::into_inner);
         let instance = instances::get(&self.connection(), id)?;
-        let player = self.settings()?.player_name;
         self.check_idle(id, &instance.name)?;
         let directory = Path::new(&instance.directory);
         folders::verify(directory, id)?;
@@ -180,7 +200,7 @@ impl Backend {
         }
         let recipe = newer.as_ref().unwrap_or(recipe);
         let choices = Choices {
-            player: &player,
+            player,
             memory_mb: instance.memory_mb,
             jvm_args: &instance.jvm_args,
             banner: instance.banner.as_deref(),
@@ -206,7 +226,7 @@ impl Backend {
         );
         let command = invocation.command();
         self.games
-            .start(id, &instance.name, &player, directory, command)?;
+            .start(id, &instance.name, player, directory, command)?;
         instances::set_played(&self.connection(), id)
     }
 
@@ -402,16 +422,18 @@ pub fn instance_open_folder(startup: State<'_, Startup>, id: String) -> Result<(
     let instance = instances::get(&startup.backend()?.connection(), &id)?;
     let directory = Path::new(&instance.directory);
     folders::verify(directory, &id)?;
+    show(directory.as_ref(), "Could not open the file manager")
+}
+
+/// Shows a checked folder or web page outside of the launcher.
+fn show(what: &std::ffi::OsStr, problem: &str) -> Result<()> {
     let program = if cfg!(windows) {
         "explorer.exe"
     } else {
         "xdg-open"
     };
-    std::process::Command::new(program)
-        .arg(directory)
-        .spawn()
-        .context("Could not open the file manager")?;
-    Ok(())
+    let started = std::process::Command::new(program).arg(what).spawn();
+    started.context(problem).map(drop)
 }
 
 #[tauri::command(async)]
@@ -638,9 +660,47 @@ pub fn downloads_clear(startup: State<'_, Startup>) -> Result<()> {
 }
 
 /// Starts the game. How it goes on arrives as "games" events.
+#[tauri::command]
+pub async fn game_start(startup: State<'_, Startup>, id: String) -> Result<()> {
+    let backend = startup.backend()?;
+    let player = backend.player().await?;
+    backend.play(&id, &player)
+}
+
 #[tauri::command(async)]
-pub fn game_start(startup: State<'_, Startup>, id: String) -> Result<()> {
-    startup.backend()?.play(&id)
+pub fn account_get(startup: State<'_, Startup>) -> Result<account::Status> {
+    Ok(startup.backend()?.accounts.status())
+}
+
+/// Starts a sign-in and gives the code for Microsoft's page.
+#[tauri::command]
+pub async fn account_begin(startup: State<'_, Startup>) -> Result<account::Code> {
+    startup.backend()?.accounts.begin().await
+}
+
+/// Opens Microsoft's page for the code in the browser.
+#[tauri::command(async)]
+pub fn account_open_page(startup: State<'_, Startup>) -> Result<()> {
+    let page = startup.backend()?.accounts.page();
+    let page = page.ok_or(AppError::Cancelled)?;
+    show(page.as_ref(), "Could not open the browser")
+}
+
+/// Waits until the player has typed the code, and checks that they own the game.
+#[tauri::command]
+pub async fn account_finish(startup: State<'_, Startup>) -> Result<account::Status> {
+    startup.backend()?.accounts.finish().await
+}
+
+#[tauri::command(async)]
+pub fn account_cancel(startup: State<'_, Startup>) -> Result<()> {
+    startup.backend()?.accounts.cancel();
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn account_sign_out(startup: State<'_, Startup>) -> Result<account::Status> {
+    startup.backend()?.accounts.sign_out().await
 }
 
 /// Asks the game to save and close, or ends it at once with `force`.

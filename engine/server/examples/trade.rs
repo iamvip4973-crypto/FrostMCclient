@@ -58,7 +58,9 @@ impl Life {
             relays: Vec::new(),
             transferred: false,
             cookies: Default::default(),
+            account: None,
             own: true,
+            guided: None,
         });
         let mut life = Life {
             _server: server,

@@ -18,7 +18,9 @@ fn main() {
         relays: Vec::new(),
         transferred: false,
         cookies: Default::default(),
+        account: None,
         own: false,
+        guided: None,
     };
     let connection = Connection::open(options).expect("connect");
     let mut there = HashSet::new();

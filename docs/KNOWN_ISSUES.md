@@ -38,7 +38,7 @@ The picture goes from OpenGL to Frost through normal memory, which costs time in
 **"Disable Frost screen":** the main menu only looks like Minecraft's, so buttons that mods put there are missing; those of the pause menu are there once the client for mods has joined. While Minecraft's own pause
 menu is open, an own world goes on. Frost's modules have no button then, only their key.
 
-**Missing:** Microsoft sign-in, what a spectator sees as a creeper or spider. Of the messages of a vanilla server Frost ignores: minecarts of the experiments, effects over the whole picture that a server asks for (new in 26), blocks that appear only for a moment, taking back a line of the chat, and everything for finding errors in maps.
+**Missing:** what a spectator sees as a creeper or spider. Of the messages of a vanilla server Frost ignores: minecarts of the experiments, effects over the whole picture that a server asks for (new in 26), blocks that appear only for a moment, taking back a line of the chat, and everything for finding errors in maps.
 
 **Simplified, look different from Minecraft:** the patches of swamp grass are at other places; creatures in the Nether are lit as elsewhere; water behind glass; blocks of resource packs with more than 128 pixels are shown with 128, their letters only from pictures (no TrueType fonts),
 and nothing of the shaders in resource packs; models in OptiFine's form (Fresh Animations and others) are not drawn, those creatures look as without the pack; a model that is missing is not shown; items in dialogs are shown without their components, and labels that are too long are cut; a bundle's icon does not show the chosen item, and a bundle
@@ -82,10 +82,12 @@ colours of grass and water, where Minecraft roughens them.
 **Speed** (`docs/native/FROST_BENCHMARKS.md`): the server of own worlds takes about half of a 4-core processor while new land is made, 10 to 15% otherwise. Horizon needs less than half of Frost's CPU
 time, about 230 MB less memory, and shows terrain sooner after a teleport (17 s against 23 s at 12 chunks). Vanilla and Sodium were not compared with the latest build.
 
-**Java mods:** NeoForge and Forge mods only show things: their blocks, items and rules do nothing in own worlds, and the same mod for two loaders shows twice. Quilt has no
-version for 26.4.1 and no Quilt mod was tried. Each loader needs about 1.1 GB of memory. In own worlds only Fabric mods run. Ten published mods have been tried (`PROGRESS.md`), three of them with
-new blocks and items. Not there yet: sounds, particles and fluids of mods, and what a mod draws with its own code. For its creatures Frost shows the picture of their spawn egg, and for blocks without a model
-their item, always in the same colours and without movement. The windows of mods open only when Minecraft's client next to Frost has started, about half a minute after joining the first time; until then a
+**Java mods:** an own world runs with one loader: the first one whose mods bring blocks or items. World mods of the others rest meanwhile, and the Mods page says so. In a world with blocks of mods, the mods of other loaders show nothing either; on servers they do.
+To open a world of another loader, turn off the mods with blocks of the first one; Frost asks before a world loses anything. The same mod for two loaders shows twice.
+With NeoForge or Forge (ADR-0060) nobody can enter a world before the hidden client has started, the first start after a change of mods takes minutes (about four with one mod on the test PC) and runs up to three Java programs at once, and models that need a loader's own kind of model are not drawn. Tried with one mod each. Quilt has no
+version for 26.4.1 and no Quilt mod was tried. Each loader needs about 1.1 GB of memory. Twelve published mods have been tried (`PROGRESS.md`), five of them with
+new blocks and items. Their sounds and particles are there; one that a mod plays only on the player's side when that player uses a block or an item is missing, because Frost does not run the mod's code for it. Fluids of mods look like the particle picture in their block model, and all move the player like water; a colour that only the mod's code knows is missing (tried with our own test mod only). Not there yet: what a mod draws freely in the world. Its creatures and special blocks have their own look within 48 blocks, once Minecraft's client next to Frost has started
+(ADR-0059); before that, further away and on Frost's own world server, Frost shows the spawn egg or the item. Only our own test creature was tried so far. The windows of mods open only when Minecraft's client next to Frost has started, about half a minute after joining the first time; until then a
 click seems to do nothing. Recipes for the mods' own machines are only in the books of those machines. Data that mods give to items is lost in saved hotbars. Servers of others with mods: Frost names what it
 lacks and leaves.
 
@@ -117,12 +119,17 @@ speaks of that place again. The first program on this computer that connects to 
 
 ## Deferred
 
-- **Azure app registration and Microsoft authentication** are deferred to a later
-  milestone (owner decision, 2026-12-12). Nothing is implemented: Frost has no
-  sign-in of its own and stores no accounts or tokens. The launcher and development
-  runs use an offline player, so Realms and online-mode servers cannot be used or tested.
-- **Offline mode is not ready for a public release** (ADR-0022): Frost cannot check that the
-  user owns Minecraft.
+- **Nobody can play through Frost's launcher yet.** Mojang refused the app on 2026-12-29 and named no single reason; its list
+  asks for a check of ownership before any play. Made-up names are gone since (ADR-0064), so no game starts until Mojang
+  approves. The Frost mod works in the official Minecraft Launcher.
+- **The sign-in was never finished with a real account** (ADR-0062). Microsoft's part gives a code; Minecraft's servers
+  refuse Frost. Everything after the code was only tested against a stand-in, so real answers may differ.
+- **What the saved sign-in does not protect against:** another program that runs as the same Windows user can decrypt it.
+  While a game runs, its access token is in the command line, as with every launcher, and Java writes that line into its own
+  crash files (`hs_err_pid*.log`). Such a file must not be passed on within a day of the crash. Frost Native gets the token
+  through its input instead, so it is in neither.
+- **Ownership is asked about only when playing online.** Somebody who stays offline after signing in keeps playing even if
+  the game leaves the account, for example when a Game Pass ends.
 
 ## Build and environment
 
@@ -270,8 +277,10 @@ speaks of that place again. The first program on this computer that connects to 
 
 ## Launcher (Milestones 3A to 3C)
 
-- **Offline mode only.** Servers that check accounts and Realms refuse the player, and skins are
-  not shown. Multiplayer on an offline-mode server was not tested. Searching for mods is not built.
+- **Servers that check accounts, Realms and skins** need the sign-in and were not tried with a real account.
+  Frost Native was tried on our own servers that ask a stand-in for Mojang (`engine/tools/accounts.mjs`).
+- Realms are not in Frost Native. If it can't read a server's list of commands, `/msg`, `/me`, `/say` and the like go out
+  without a signature, and servers that insist on signed chat refuse them.
 - **The game log shows Realms errors** such as "Could not authorize you against Realms server".
   They are normal without an account.
 - **Another player name is another player.** Inventories and progress can stay with the old name.
@@ -341,5 +350,5 @@ speaks of that place again. The first program on this computer that connects to 
 
 ## Product / legal
 
-- **Licence:** GPL-3.0 since 2026-12-28 (ADR-0060). Not reviewed by a lawyer.
+- **Licence:** GPL-3.0 since 2026-12-28 (ADR-0065). Not reviewed by a lawyer.
 - **Minecraft version strategy is open** (ADR-0002): 1.21.11 is not the newest release.

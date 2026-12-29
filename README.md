@@ -1,10 +1,20 @@
 # Frost Client
 
-A performance focused Minecraft Java Edition client for **Minecraft 1.21.11**,
-built as a **Fabric** mod with a **Rust** native core loaded over **JNI**.
+Frost Client is an independent, third-party project for people who own **Minecraft: Java Edition**. It is not an
+official Minecraft product and is not approved by or associated with Mojang or Microsoft. It has three parts:
 
-Frost runs the real, unmodified Minecraft client. It does not recreate or
-replace the game. Every feature is opt-in so the vanilla experience stays intact.
+- **Frost mod:** a **Fabric** mod for Minecraft 1.21.11 with a **Rust** core. It runs in the real, unmodified Minecraft.
+- **Frost Launcher:** a Windows app that installs Minecraft from Mojang's servers and starts it.
+- **Frost Native:** a client with an engine of its own, in development, for Minecraft 26.1 to 26.4.1. It contains no
+  code or files of Minecraft and reads what it needs from the player's own installation.
+
+**You need an account that owns Minecraft: Java Edition.** Nothing starts from the launcher before you have signed in on
+Microsoft's own page and Minecraft's servers have confirmed that you own the game. Frost never sees your password. After
+that you can also play without internet, as the same player. There is no way to play under a made-up name. Mojang has not
+approved Frost for its servers yet, so the sign-in can't be completed at this time. [How it works](#signing-in).
+
+Frost shows only what Minecraft itself knows of skins and capes; it has none of its own.
+Questions and problems: open an issue in this repository.
 
 > **Status: Milestone 2 (module system).** On top of the Milestone 1 foundation
 > (build, Rust/JNI bridge with Java fallback, CI, in-game tests), Frost has a
@@ -14,8 +24,8 @@ replace the game. Every feature is opt-in so the vanilla experience stays intact
 >
 > **Milestones 3A and 3B (standalone launcher)** add a separate Windows app in
 > [`launcher/`](#launcher). It manages instances and installs Minecraft, Fabric and
-> Frost from the official servers. **Milestone 3C** starts them in offline mode, until
-> Microsoft sign-in is available. See [docs/PROGRESS.md](docs/PROGRESS.md) and
+> Frost from the official servers. **Milestone 3C** starts them for a
+> player who has signed in. See [docs/PROGRESS.md](docs/PROGRESS.md) and
 > [docs/ROADMAP.md](docs/ROADMAP.md).
 >
 > **Frost Native** is the new long-term direction: a client with its own Rust engine, in
@@ -88,7 +98,7 @@ The build log prints `[frost] cargo not found` if the native core was skipped.
 .\gradlew runClient
 ```
 
-This launches Minecraft 1.21.11 with Fabric and Frost in an offline dev
+This launches Minecraft 1.21.11 with Fabric and Frost in Fabric Loom's usual dev
 profile (`run/` directory). Look for these lines in the log:
 
 ```
@@ -212,15 +222,25 @@ a JDK, and building the mod does not need the launcher.
 
 It can: create, edit, duplicate, delete and select instances (each with its own
 folders), install vanilla and Fabric Minecraft with the Frost mod, check and repair the
-files, download the right Java (except Java 8), play in offline mode with the game log,
+files, download the right Java (except Java 8), sign in with Microsoft, play online or offline with the game log,
 crash reasons and a Stop button, save settings, and list hardware and files in an instance.
 It also starts Frost Native, and finds and installs mods, modpacks, resource packs and shaders from Modrinth.
-It cannot yet: sign in, or install Forge, NeoForge or Quilt (Frost Native gets NeoForge and Forge itself). It contacts only
-Mojang's, Fabric's and Modrinth's servers.
+It cannot yet install Forge, NeoForge or Quilt (Frost Native gets NeoForge and Forge itself). It contacts only
+Mojang's, Fabric's and Modrinth's servers, and for signing in Microsoft's and Xbox Live's.
 
-**Offline mode** (ADR-0022) starts Minecraft under a name you choose, without an account.
-Singleplayer works. Servers that check accounts and Realms refuse you. You still need to own
-Minecraft: Java Edition.
+### Signing in
+
+Playing needs an account that owns Minecraft: Java Edition (ADR-0062, ADR-0064).
+
+1. The launcher shows a short code. You type it on Microsoft's own page in your browser and sign in there.
+2. Microsoft's answer goes through Xbox Live to Minecraft's servers. The launcher asks them whether the account owns the game.
+3. Only then can a game start. Only the token for signing in again is kept, encrypted by Windows for your user. It is sent to
+   Microsoft and nobody else. "Sign out" deletes it.
+4. After this check you can switch on "Play offline": the same player, without internet, only for singleplayer and servers
+   that don't check accounts.
+
+Mojang has not approved Frost yet, so Minecraft's servers refuse step 2 at this time and no game starts. The code is in
+`launcher/src-tauri/src/account.rs`.
 
 **Needs:** [Node.js](https://nodejs.org/) 22.12 or newer, Rust (rustup picks the
 pinned version), the same C++ build tools **with a Windows SDK** as the native core,
@@ -245,9 +265,9 @@ needs `WebView2Loader.dll` (written next to the exe) kept beside it.
 |---|---|
 | Types and frontend tests | `npm run typecheck; npm test` |
 | Backend tests, lint, format (in `src-tauri/`) | `cargo test --locked; cargo clippy --locked --all-targets -- -D warnings; cargo fmt --check` |
-| Drive the real built app, with screenshots | `npm run app:build; npm run e2e` |
-| Install real Minecraft versions into `e2e/output-install` and check every hash (about 1 GB) | `npm run app:build; npm run e2e:install` |
-| Install and really play (opens Minecraft several times, about 1.2 GB) | `npm run app:build; npm run e2e:launch` |
+| Drive the real built app, with screenshots | `npm run e2e` |
+| Install real Minecraft versions into `e2e/output-install` and check every hash (about 1 GB) | `npm run e2e:install` |
+| Install and really play (a person signs in; opens Minecraft several times, about 1.2 GB) | `npm run e2e:launch` |
 | Real mouse, start time, memory, CPU (moves your mouse) | `powershell -ExecutionPolicy Bypass -File e2e\desktop.ps1` |
 | Refresh the version list from official sources | `npm run catalog` |
 

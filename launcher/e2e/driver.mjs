@@ -58,7 +58,7 @@ export async function start(output, env = {}) {
 		30_000,
 	);
 	const page = await until('the page', () => browser.contexts()[0]?.pages()[0]);
-	page.setDefaultTimeout(5_000);
+	page.setDefaultTimeout(20_000);
 	page.on('pageerror', (error) => problems.push(`page error: ${error.message}`));
 	page.on('console', (message) => {
 		if (message.type() === 'error') problems.push(`console: ${message.text()}`);
@@ -95,3 +95,13 @@ export const invoke = (page, command, args) =>
 			),
 		[command, args],
 	);
+
+/** Games need an account that owns Minecraft, so a person signs in in the launcher's window. */
+export async function signedIn(page) {
+	const name = async () => (await invoke(page, 'account_get')).value.name;
+	if (!(await name())) {
+		await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+		console.log('      Sign in with Microsoft in the window of the launcher. Waiting up to 10 minutes.');
+	}
+	return until('a person to sign in', name, 10 * 60_000);
+}

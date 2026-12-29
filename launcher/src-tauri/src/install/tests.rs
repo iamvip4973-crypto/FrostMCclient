@@ -362,6 +362,26 @@ async fn frost_native_is_placed_and_checked_like_a_mod() {
     let recipe = world.install("a", &wish, None, false).await.unwrap();
     let program = world.instance("a").join(frost::NATIVE_PATH);
     assert!(program.is_file());
+    #[cfg(windows)]
+    for token in [None, Some("secret".to_owned())] {
+        use crate::launch::{command, player::Player};
+        let player = Player {
+            token,
+            ..Player::for_tests()
+        };
+        let choices = command::Choices {
+            player: &player,
+            memory_mb: 2048,
+            jvm_args: "",
+            banner: None,
+        };
+        let ready = command::prepare(&world.instance("a"), &recipe, &choices).unwrap();
+        let command::Prepared::Ready(ready) = ready else {
+            panic!("{ready:?}");
+        };
+        assert!(!ready.arguments.contains(&"secret".to_owned()));
+        assert!(ready.arguments.contains(&command::ACCOUNT.to_owned()));
+    }
     assert_eq!(recipe.native(), recipe.mods.first());
     assert_eq!(recipe.mods.len(), 1, "no Fabric API");
 
@@ -657,7 +677,7 @@ mod starting {
 
     fn start(world: &World, recipe: &Recipe) -> Prepared {
         let choices = Choices {
-            player: "Frosty",
+            player: &player::Player::for_tests(),
             memory_mb: 3072,
             jvm_args: "-Dmine=1",
             banner: Some("aurora:7"),
@@ -681,7 +701,7 @@ mod starting {
         assert!(world.server.log().is_empty(), "works without network");
         let shared = |path: &str| world.shared(path).to_string_lossy().replace('/', "\\");
         let instance = world.instance("a");
-        let id = player::offline_id("Frosty").simple().to_string();
+        let id = player::Player::for_tests().id;
         let folder = instance.to_string_lossy();
         assert_eq!(
             invocation.arguments,
@@ -774,7 +794,7 @@ mod starting {
             ..recipe
         };
         let choices = Choices {
-            player: "Frosty",
+            player: &player::Player::for_tests(),
             memory_mb: 3072,
             jvm_args: "",
             banner: None,

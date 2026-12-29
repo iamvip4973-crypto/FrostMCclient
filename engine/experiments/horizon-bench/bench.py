@@ -139,7 +139,7 @@ def run_frost(args, distance, folder="frost-client", more=(), exe=FROST, jvm=SER
             if Sampler.server.poll() is not None or time.time() > end: raise RuntimeError("the server did not start")
             time.sleep(0.5)
         if own: port = int(re.search(r"Done \((\d+)", (work / "server.log").read_text())[1])
-        command = [str(exe), "--minecraft", os.environ["FROST_MINECRAFT"], "--folder", str(client), "--server", f"127.0.0.1:{port}", "--name", "Bench",
+        command = [str(exe), "--minecraft", os.environ["FROST_MINECRAFT"], "--folder", str(client), "--server", f"127.0.0.1:{port}",
                    "--distance", str(distance), "--size", f"{args.width}x{args.height}", *([] if "VSYNC" in os.environ else ["--no-vsync"]), "--volume", "0", "--flight", str(script), *more]
         return pb.driven(args, distance, command, work, dict(os.environ), (work / "client.log").open("w"), events, "", [])
     finally:

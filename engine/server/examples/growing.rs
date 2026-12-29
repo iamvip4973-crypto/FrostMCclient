@@ -121,7 +121,9 @@ fn main() {
         relays: Vec::new(),
         transferred: false,
         cookies: Default::default(),
+        account: None,
         own: true,
+        guided: None,
     });
     let mut farm = Farm {
         _server: server,

@@ -1,15 +1,18 @@
-// Installs Minecraft 26.4.1 (or FROST_E2E_VERSION) through the built launcher and plays it with Frost Native. Opens Frost twice for a few seconds.
+// Installs Minecraft 26.4.1 (or FROST_E2E_VERSION) through the built launcher and plays it with Frost Native.
 //
 // Downloads about 700 MB, and Fabric API from Modrinth, to e2e/output-native, which Git ignores. Not part of CI.
 // FROST_E2E_SEED=<a .minecraft folder> copies libraries and assets from there first; the launcher checks their hashes.
 //
+// With FROST_E2E_SIGN_IN=1 a person signs in with their Microsoft account and Frost is opened. Otherwise the test only
+// checks that nothing opens without one.
+//
 // Usage: npm run frost:stage, npm run native:stage, npm run app:build, then node e2e/native.mjs
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { cpSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { cpSync, readdirSync } from 'node:fs';
 import { mkdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
-import { invoke, launcher, open, passed, problems, shot as capture, sleep, start, step, until } from './driver.mjs';
+import { invoke, launcher, open, passed, problems, shot as capture, signedIn, sleep, start, step, until } from './driver.mjs';
 
 const version = process.env.FROST_E2E_VERSION ?? '26.4.1';
 const output = path.join(launcher, 'e2e/output-native');
@@ -34,6 +37,7 @@ const reached = (state) =>
 		},
 		120_000,
 	);
+const person = process.env.FROST_E2E_SIGN_IN === '1';
 const runs = () => execFileSync('tasklist', { encoding: 'utf8' }).toLowerCase().includes('frost-native.exe');
 const play = () => page.getByRole('button', { name: /^Play/ }).click();
 
@@ -63,11 +67,31 @@ try {
 		console.log(`      ${done.note}`);
 	});
 
-	await step('Play opens Frost Native', async () => {
+	await step('Microsoft gives a code for signing in', async () => {
 		await open(page, 'Home');
 		await play();
-		await page.getByRole('textbox', { name: 'Player name' }).fill('Frosty_1');
-		await page.getByRole('button', { name: 'Save and play' }).click();
+		await page.getByRole('button', { name: 'Get a code' }).click();
+		await page.getByRole('button', { name: 'Copy code and open page' }).waitFor();
+		assert.match(await page.locator('.sign-in-code').innerText(), /^[A-Z0-9]{6,12}$/);
+		await page.getByRole('button', { name: 'Cancel' }).click();
+		assert.equal((await invoke(page, 'account_get')).value.name, null);
+	});
+
+	await step('nothing starts without an account', async () => {
+		const [{ id }] = (await list('instances_list')).instances;
+		assert.equal((await invoke(page, 'game_start', { id })).error?.code, 'sign_in');
+		assert.equal(await game(), undefined);
+		const instances = path.join(output, 'home/instances');
+		const file = readdirSync(instances, { recursive: true }).find((name) => name.endsWith('frost-native.exe'));
+		// Shows a message until it is ended.
+		const alone = spawnSync(path.join(instances, file), ['--folder', path.join(output, 'alone')], { encoding: 'utf8', timeout: 5_000 });
+		assert.match(alone.stdout + alone.stderr, /Start Frost from the Frost Launcher/);
+	});
+
+	if (person) await step('Play opens Frost Native', async () => {
+		await signedIn(page);
+		await open(page, 'Home');
+		await play();
 		const begin = Date.now();
 		await reached('running');
 		console.log(`      a window after ${((Date.now() - begin) / 1000).toFixed(1)} s`);
@@ -79,7 +103,7 @@ try {
 		await shot('02-running');
 	});
 
-	await step('Stop closes it in the normal way', async () => {
+	if (person) await step('Stop closes it in the normal way', async () => {
 		await page.getByRole('button', { name: /^Stop/ }).click();
 		assert.equal((await reached('closed')).exit_code, 0);
 		assert.ok(!runs());
@@ -106,7 +130,7 @@ try {
 		await open(page, 'Home');
 	});
 
-	await step('it starts a second time, with the mod', async () => {
+	if (person) await step('it starts a second time, with the mod', async () => {
 		const before = (await game()).started_at;
 		await play();
 		await until('the new game', async () => (await game()).started_at !== before);

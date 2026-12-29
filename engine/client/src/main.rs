@@ -2,6 +2,7 @@
 // No black window next to the game. What is written still reaches whoever redirects it.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod account;
 mod advancements;
 mod art;
 mod audio;
@@ -95,7 +96,7 @@ use winit::window::{CursorGrabMode, Fullscreen, Window, WindowId};
 use worlds::Tools;
 
 const USAGE: &str = "frost-client [--minecraft <Minecraft's folder>] [--version <such as 26.1.2>] [--jar <Minecraft client.jar, otherwise the installed Minecraft is used>] \
-[--data <folder written by FrostPrepare>] [--folder <for settings and servers>] [--server <host:port>] [--name <player>] [--banner <scene:number>] [--distance <chunks>] [--size <width>x<height>] \
+[--data <folder written by FrostPrepare>] [--folder <for settings and servers>] [--server <host:port>] --account (reads from the input who plays; the Frost Launcher writes it) [--banner <scene:number>] [--distance <chunks>] [--size <width>x<height>] \
 [--java <Java 25> --libraries <Minecraft's libraries folder> [--fabric <folder with Fabric Loader's jars>]] [--loaders <folder of a launcher with NeoForge, Forge or Quilt>] [--memory <megabytes for each Java program>] [--keeps <file of a mod that Frost must not change>] [--no-vsync] [--assets <Minecraft's assets folder>] [--asset-index <id>] [--volume <0 to 1>] [--script <file>] [--flight <file for the benchmark>] [--safe]";
 
 struct Arguments {
@@ -107,6 +108,8 @@ struct Arguments {
     data: Option<PathBuf>,
     /// Frost's own files.
     folder: Option<PathBuf>,
+    /// The launcher says on the input who plays.
+    account: bool,
     /// Joins this one at once.
     server: Option<String>,
     size: [u32; 2],
@@ -143,6 +146,7 @@ fn arguments() -> Option<Arguments> {
         jar: None,
         data: None,
         folder: None,
+        account: false,
         server: None,
         size: [1280, 720],
         assets: None,
@@ -163,6 +167,10 @@ fn arguments() -> Option<Arguments> {
     while let Some(key) = args.next() {
         if key == "--no-vsync" {
             out.changes.push(Box::new(|s| s.vsync = false));
+            continue;
+        }
+        if key == "--account" {
+            out.account = true;
             continue;
         }
         if key == "--safe" {
@@ -189,7 +197,6 @@ fn arguments() -> Option<Arguments> {
                 let volume = value.parse().ok().filter(|v| (0.0..=1.0).contains(v))?;
                 out.changes.push(Box::new(move |s| s.volumes[0] = volume));
             }
-            "--name" => out.changes.push(Box::new(move |s| s.player.clone_from(&value))),
             "--banner" => out.changes.push(Box::new(move |s| s.offer_banner(&value))),
             "--distance" => {
                 let distance = value.parse().ok().filter(|d| (2..=32).contains(d))?;
@@ -239,15 +246,23 @@ fn run(arguments: Arguments) -> Result<(), String> {
 }
 
 fn run_in(folder: PathBuf, arguments: Arguments, ending: Ending, start: Instant) -> Result<(), String> {
+    let login = arguments.account.then(account::Login::read).transpose()?;
+    // Only the launcher knows whether somebody owns Minecraft. Nobody can play in a script or a measured flight.
+    if login.is_none() && arguments.script.is_none() && arguments.flight.is_none() {
+        return Err("Start Frost from the Frost Launcher. You sign in with Microsoft there.".into());
+    }
     // Before anything looks at the mods and packs.
     let recovered = frost_discover::recover(&folder);
     let safe = arguments.safe || ending != Ending::Proper;
     let packs = if safe { Vec::new() } else { packs::chosen(&folder) };
     let mut settings = if arguments.script.is_some() && arguments.folder.is_none() {
-        Settings { player: "Frost".into(), ..Settings::default() }
+        Settings::default()
     } else {
         settings::load(&folder, Settings::FILE)
     };
+    if let Some(login) = &login {
+        settings.player.clone_from(&login.name);
+    }
     arguments.changes.iter().for_each(|change| change(&mut settings));
     let settings = settings.checked();
     let home = match &arguments.jar {
@@ -285,6 +300,7 @@ fn run_in(folder: PathBuf, arguments: Arguments, ending: Ending, start: Instant)
     let skins = skins::Skins::new(folder.join("skins"));
     let mut shell = Shell::new(contents, [home.jar, data], audio, settings, folder);
     shell.art.skins = skins;
+    shell.login = login;
     shell.packs = packs;
     shell.tools = home.tools;
     shell.tools.memory = arguments.memory.unwrap_or(shell.tools.memory);
@@ -337,6 +353,7 @@ fn play(arguments: &Arguments, mut shell: Shell, look: &Arc<Look>, sprites: Spri
     let mut clock = FixedStep::new(TICKS_PER_SECOND);
     shell.input.screen_size = arguments.size;
     let mut entering = false;
+    let mut inviting = false;
     let mut down = Vec::new();
     loop {
         let now = Instant::now();
@@ -355,8 +372,9 @@ fn play(arguments: &Arguments, mut shell: Shell, look: &Arc<Look>, sprites: Spri
                     return Err(text);
                 }
                 entering &= shell.game.as_ref().is_none_or(|g| !g.ready);
+                inviting &= !shell.mods_are_here();
                 let asked = shell.menu.asks();
-                if entering || shell.game.as_ref().is_some_and(|g| !g.ready && !asked) {
+                if entering || inviting || shell.game.as_ref().is_some_and(|g| !g.ready && !asked) {
                     break Controls::default();
                 }
                 let (mut turned, mut slot) = shell.game.as_ref().map_or(([0.0; 2], 0), |g| {
@@ -375,6 +393,7 @@ fn play(arguments: &Arguments, mut shell: Shell, look: &Arc<Look>, sprites: Spri
                     Ok(keys) => break keys,
                     Err(Wish::Done) => return Ok(()),
                     Err(Wish::Enter) => entering = true,
+                    Err(Wish::Mods) => inviting = true,
                     Err(Wish::Where) => println!("{}", shell.game.as_ref().map_or("in the menu".into(), |g| g.describe())),
                     Err(Wish::Crash) => panic!("the script wants it"),
                     Err(Wish::Sounds) => shell.audio.report().iter().for_each(|line| println!("  {line}")),

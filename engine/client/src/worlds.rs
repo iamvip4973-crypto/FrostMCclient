@@ -16,6 +16,7 @@ use frost_resolver::Loader;
 use frost_server::play::{self, Server};
 use serde::{Deserialize, Serialize};
 
+use crate::guest;
 use crate::java_mods;
 use crate::loaders::{self, Start};
 use crate::settings::{self, Kind, Settings};
@@ -412,6 +413,8 @@ fn room(distance: u8, most: u32) -> u32 {
 pub struct Local {
     /// Megabytes that it may use.
     room: u32,
+    /// The loader of its mods, if there are any.
+    pub loader: Option<Loader>,
     /// What it plays. Before the player has chosen, it only gets ready.
     pub world: Option<String>,
     pub port: u16,
@@ -443,18 +446,28 @@ impl Local {
         std::fs::create_dir_all(&place).map_err(failed)?;
         std::fs::write(place.join("FrostServer.java"), KEEPER).map_err(failed)?;
         let errors = File::create(place.join("errors.txt")).map_err(failed)?;
-        let mods = java_mods::running(folder);
-        // FrostServer.java starts Fabric if it is there. Its own folder for mods stays empty.
+        let (loader, mods) = java_mods::running(folder, &tools.kinds());
+        let loader = (!mods.is_empty()).then_some(loader);
+        // FrostServer.java starts Fabric if it is there. Its own folder for mods stays empty, because Fabric gets a list.
         std::fs::write(place.join("mods.txt"), java_mods::as_list(&mods)).map_err(failed)?;
+        let start = loader.filter(|l| *l != Loader::Fabric).and_then(|l| tools.start_of(l)).cloned();
+        guest::gather(if start.is_some() { &mods } else { &[] }, &place.join("mods")).map_err(failed)?;
+        let start = start.map(|s| s.for_worlds(folder)).transpose().map_err(|e| e.to_string())?;
+        if start.is_some() {
+            guest::configure(&place).map_err(failed)?;
+        }
 
         let room = if mods.is_empty() { room(distance, tools.memory) } else { tools.memory };
         let mut command = Command::new(&tools.java);
         command
             .arg(format!("-Xmx{room}M"))
             .args(THRIFTY)
-            .args(["--enable-native-access=ALL-UNNAMED", "-Dfabric.addMods=@mods.txt", "-cp"])
-            .arg(tools.class_path((!mods.is_empty()).then_some(Loader::Fabric))?)
-            .arg("FrostServer.java");
+            .args(["--enable-native-access=ALL-UNNAMED", "-Dfabric.addMods=@mods.txt"])
+            .args(start.iter().flat_map(|s| &s.jvm))
+            .arg("-cp")
+            .arg(tools.class_path(loader)?)
+            .arg("FrostServer.java")
+            .args(start.iter().flat_map(|s| std::iter::once(&s.main).chain(&s.game)));
         command.current_dir(&place).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(errors);
         // It has a twentieth of a second for each step, a frame only a few thousandths.
         crate::system::hide_window(&mut command, true);
@@ -479,7 +492,15 @@ impl Local {
             let good = child.wait().is_ok_and(|s| s.success());
             let _ = sender.send(News::Over((!good).then(|| reason(last.make_contiguous(), &place.join("errors.txt")))));
         });
-        Ok(Self { room, world: None, port: 0, locked: false, leaving: false, engine: Engine::Java { news, orders, process } })
+        Ok(Self {
+            room,
+            loader,
+            world: None,
+            port: 0,
+            locked: false,
+            leaving: false,
+            engine: Engine::Java { news, orders, process },
+        })
     }
 
     /// Runs a world without Java. `facts` are Minecraft's client and the folder with what was read from it.
@@ -507,7 +528,15 @@ impl Local {
             begin: crate::system::go_last,
         });
         let locked = !world.commands && !world.hardcore;
-        Ok(Self { room: 0, world: Some(world.name.clone()), port: 0, locked, leaving: false, engine: Engine::Ours(server) })
+        Ok(Self {
+            room: 0,
+            loader: None,
+            world: Some(world.name.clone()),
+            port: 0,
+            locked,
+            leaving: false,
+            engine: Engine::Ours(server),
+        })
     }
 
     pub fn process(&self) -> Option<u32> {
@@ -660,7 +689,7 @@ fn properties(world: &World, birth: Option<&Birth>, distance: u8) -> String {
 
 /// How long ago something was, for a list.
 pub fn ago(milliseconds: i64) -> String {
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
+    let now = crate::system::now_ms();
     let minutes = (now - milliseconds).max(0) / 60_000;
     let some = |n: i64, unit: &str| format!("{n} {unit}{} ago", if n == 1 { "" } else { "s" });
     match minutes {

@@ -10,7 +10,8 @@ use crate::modules::Modules;
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(default)]
 pub struct Settings {
-    /// For servers that need no account.
+    /// The name of the account. Not kept: the launcher says it at each start.
+    #[serde(skip)]
     pub player: String,
     /// Shows every setting instead of the most important ones.
     pub advanced: bool,
@@ -48,7 +49,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            player: "Player".into(),
+            player: "Frost".into(),
             advanced: false,
             fov: 70.0,
             sensitivity: 1.0,
@@ -260,11 +261,6 @@ pub fn usual_folder() -> PathBuf {
     base.unwrap_or_default().join("FrostNative")
 }
 
-/// Whether a server without accounts would take this name.
-pub fn is_player_name(name: &str) -> bool {
-    (3..=16).contains(&name.len()) && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
-}
-
 impl Settings {
     pub const FILE: &str = "settings.json";
 
@@ -292,9 +288,6 @@ impl Settings {
             let value = choice.kind.checked((choice.get)(&self)).unwrap_or_else(|| (choice.get)(&usual));
             (choice.set)(&mut self, value);
         }
-        if !is_player_name(&self.player) {
-            self.player = usual.player;
-        }
         if crate::backdrop::parse(&self.banner).is_none() {
             self.banner = usual.banner;
         }
@@ -314,8 +307,7 @@ mod tests {
     #[test]
     fn settings_survive_and_broken_ones_are_set_aside() {
         let folder = std::env::temp_dir().join(format!("frost-settings-{}", std::process::id()));
-        let settings =
-            Settings { fov: 90.0, view_distance: 200, player: "no name".into(), language: "../x".into(), ..Settings::default() };
+        let settings = Settings { fov: 90.0, view_distance: 200, language: "../x".into(), ..Settings::default() };
         save(&folder, Settings::FILE, &settings).unwrap();
         let loaded = load::<Settings>(&folder, Settings::FILE);
         assert_eq!(loaded, settings);

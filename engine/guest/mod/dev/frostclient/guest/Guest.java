@@ -2,19 +2,29 @@ package dev.frostclient.guest;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
+//? 26.3..
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.commands.GpuFence;
+//? ..26.3
+//import com.mojang.blaze3d.buffers.GpuBuffer;
+//import com.mojang.blaze3d.buffers.GpuFence;
+//import com.mojang.blaze3d.systems.CommandEncoder;
+//? end
 import io.netty.buffer.Unpooled;
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.UncheckedIOException;
 import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ConnectScreen;
@@ -22,12 +32,16 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.options.OptionsScreen;
+//? ..26.3
+//import net.minecraft.client.input.CharacterEvent;
+//? end
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.Registry;
+import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.locale.Language;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -37,14 +51,23 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
+import net.minecraft.network.protocol.game.ClientboundSoundPacket;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
+//? 26.3..
 import org.lwjgl.sdl.SDLKeyboard;
+//? end
 
 /**
  * Frost's part inside Minecraft. It takes orders from Frost and sends back what mods have drawn. The other end is
  * {@code engine/client/src/guest.rs}: the numbers of the messages must be the same there.
+ *
+ * <p>Lines after {@code //? 26.2..26.3} are for 26.2 up to 26.3 without 26.3 itself, until the next such line. Frost takes
+ * the slashes away or leaves the lines out, as the player's Minecraft needs it.
  */
 public final class Guest {
 	private static final int PICTURE = 1;
@@ -53,6 +76,8 @@ public final class Guest {
 	private static final int HERE = 4;
 	private static final int LEAVE = 5;
 	private static final int OPTIONS = 6;
+	private static final int SHAPES = 7;
+	private static final int EFFECT = 8;
 	/** Rows of a picture that are compared and sent together. */
 	private static final int BAND = 16;
 
@@ -65,6 +90,8 @@ public final class Guest {
 	private static boolean paused;
 	/** Frost knows that this client is in the world. */
 	private static boolean here;
+	/** A block or a creature of a mod is doing something of its own. What the server says reaches Frost without this client. */
+	private static boolean acting;
 
 	/** The picture that the graphics card is copying, and the last one that Frost has. */
 	private static GpuBuffer copy;
@@ -87,9 +114,51 @@ public final class Guest {
 		// Put there by FrostGuest.java, which another class loader has loaded.
 		out = new DataOutputStream(new BufferedOutputStream((OutputStream) System.getProperties().get("frost.out"), 1 << 16));
 		DataInputStream in = new DataInputStream(new BufferedInputStream((InputStream) System.getProperties().get("frost.in")));
-		Thread listener = new Thread(() -> listen(in), "Frost");
+		String facts = System.getProperty("frost.facts");
+		Thread listener = new Thread(facts == null ? () -> listen(in) : () -> prepare(facts), "Frost");
 		listener.setDaemon(true);
 		listener.start();
+	}
+
+	/** Only starts to write down what blocks and items there are, with the loader and the mods, and ends then. */
+	private static void prepare(String facts) {
+		try {
+			awaitGame();
+			Files.createDirectories(Path.of(facts));
+			// Where Minecraft may ask for its registries.
+			Minecraft.getInstance().submit(() -> {
+				try {
+					FrostPrepare.modFiles = FrostPrepare.jars(List.of(System.getProperty("frost.jars").split(File.pathSeparator)));
+					FrostPrepare.main(new String[] {facts});
+				} catch (IOException e) {
+					throw new UncheckedIOException(e);
+				}
+			}).join();
+			Runtime.getRuntime().halt(0);
+		} catch (Throwable wrong) {
+			wrong.printStackTrace();
+			try {
+				Throwable cause = wrong;
+				while (cause.getCause() != null) {
+					cause = cause.getCause();
+				}
+				// For Frost, which shows it to the player.
+				Files.writeString(Path.of("error.txt"), cause.toString());
+			} catch (IOException e) {
+				// The log has it.
+			}
+			Runtime.getRuntime().halt(1);
+		}
+	}
+
+	private static void awaitGame() throws IOException {
+		while (!Minecraft.getInstance().isGameLoadFinished()) {
+			try {
+				Thread.sleep(20);
+			} catch (InterruptedException e) {
+				throw new IOException(e);
+			}
+		}
 	}
 
 	private static void listen(DataInputStream in) {
@@ -167,13 +236,7 @@ public final class Guest {
 		switch (kind) {
 			case 1 -> {
 				String address = "127.0.0.1:" + in.readUnsignedShort();
-				while (!Minecraft.getInstance().isGameLoadFinished()) {
-					try {
-						Thread.sleep(20);
-					} catch (InterruptedException e) {
-						throw new IOException(e);
-					}
-				}
+				awaitGame();
 				// Only once, and when the mods are there.
 				if (!measured) {
 					measured = true;
@@ -190,27 +253,50 @@ public final class Guest {
 				int key = in.readInt();
 				int action = in.readByte();
 				int modifiers = in.readInt();
+				//? 26.4..
 				return game -> game.keyboardHandler.keyPress(game.getWindow().handle(), action,
 						new KeyEvent(key, SDLKeyboard.SDL_GetKeyFromScancode(key, (short) 0, false), modifiers, action < 0));
+				//? 26.3..26.4
+				//return game -> game.keyboardHandler.keyPress(game.getWindow().handle(), action,
+				//		new KeyEvent(key, SDLKeyboard.SDL_GetKeyFromScancode(key, (short) 0, false), modifiers));
+				//? ..26.3
+				//return game -> call(game.keyboardHandler, "keyPress", game.getWindow().handle(), action, new KeyEvent(key, 0, modifiers));
+				//? end
 			}
 			case 4 -> {
 				float x = in.readFloat();
 				float y = in.readFloat();
+				//? 26.3..
 				return game -> game.mouseHandler.onMove(game.getWindow().handle(), x, y, 0, 0);
+				//? ..26.3
+				//return game -> call(game.mouseHandler, "onMove", game.getWindow().handle(), (double) x, (double) y);
+				//? end
 			}
 			case 5 -> {
 				int button = in.readUnsignedByte();
 				int action = in.readByte();
 				int modifiers = in.readInt();
+				//? 26.3..
 				return game -> game.mouseHandler.onButton(game.getWindow().handle(), new MouseButtonInfo(button, modifiers), action);
+				//? ..26.3
+				//return game -> call(game.mouseHandler, "onButton", game.getWindow().handle(), new MouseButtonInfo(button, modifiers), action);
+				//? end
 			}
 			case 6 -> {
 				float up = in.readFloat();
+				//? 26.3..
 				return game -> game.mouseHandler.onScroll(game.getWindow().handle(), 0, up);
+				//? ..26.3
+				//return game -> call(game.mouseHandler, "onScroll", game.getWindow().handle(), 0.0, (double) up);
+				//? end
 			}
 			case 7 -> {
 				String text = in.readUTF();
+				//? 26.3..
 				return game -> game.keyboardHandler.textInput(game.getWindow().handle(), text);
+				//? ..26.3
+				//return game -> text.codePoints().forEach(c -> call(game.keyboardHandler, "charTyped", game.getWindow().handle(), new CharacterEvent(c)));
+				//? end
 			}
 			case 8 -> {
 				int w = in.readUnsignedShort();
@@ -239,6 +325,24 @@ public final class Guest {
 		}
 	}
 
+	//? ..26.3
+	///** Only Minecraft's own window calls these there, so they are private. */
+	//private static void call(Object on, String name, Object... values) {
+	//	for (var method : on.getClass().getDeclaredMethods()) {
+	//		if (method.getName().equals(name) && method.getParameterCount() == values.length) {
+	//			try {
+	//				method.setAccessible(true);
+	//				method.invoke(on, values);
+	//			} catch (ReflectiveOperationException e) {
+	//				throw new IllegalStateException(e);
+	//			}
+	//			return;
+	//		}
+	//	}
+	//	throw new IllegalStateException(name);
+	//}
+	//
+	//? end
 	private static void connect(Minecraft game, String address) {
 		ConnectScreen.startConnecting(new TitleScreen(), game, ServerAddress.parseString(address),
 				new ServerData("Frost", address, ServerData.Type.OTHER), false, null);
@@ -370,14 +474,20 @@ public final class Guest {
 		if (Minecraft.getInstance().level == null) {
 			// The next world begins with an empty picture on both sides.
 			before = new byte[before.length];
+			Shapes.forget();
 			here = false;
 			show(null);
 			return;
 		}
+		//? 26.2..
 		if (Minecraft.getInstance().gui.overlay() != null) {
+		//? ..26.2
+		//if (Minecraft.getInstance().getOverlay() != null) {
+		//? end
 			// Minecraft's picture for loading.
 			return;
 		}
+		sendShapes();
 		if (copied != null) {
 			if (!copied.awaitCompletion(0)) {
 				return;
@@ -396,13 +506,78 @@ public final class Guest {
 			copy = RenderSystem.getDevice().createBuffer(() -> "Frost", GpuBuffer.USAGE_MAP_READ | GpuBuffer.USAGE_COPY_DST, before.length);
 		}
 		CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
+		//? 26.4..
 		encoder.copyTextureToBuffer(target.getColorTexture(), copy, 0, 0);
+		//? ..26.4
+		//encoder.copyTextureToBuffer(target.getColorTexture(), copy, 0, () -> { }, 0);
+		//? end
 		copied = encoder.createFence();
+	}
+
+	/** The block or the creature with this name begins to act. */
+	public static void acts(String name) {
+		acting = !name.startsWith("minecraft:");
+	}
+
+	public static void rests() {
+		acting = false;
+	}
+
+	public static void particle(ParticleOptions what, boolean far, boolean always, double x, double y, double z, double vx, double vy, double vz) {
+		if (acting) {
+			// With a count of 0 the spread is the way it flies.
+			effect(false, ClientboundLevelParticlesPacket.STREAM_CODEC, new ClientboundLevelParticlesPacket(
+					what, far, always, x, y, z, (float) vx, (float) vy, (float) vz, 1, 0));
+		}
+	}
+
+	public static void sound(SoundEvent what, SoundSource source, double x, double y, double z, float volume, float pitch) {
+		if (acting) {
+			effect(true, ClientboundSoundPacket.STREAM_CODEC, new ClientboundSoundPacket(
+					BuiltInRegistries.SOUND_EVENT.wrapAsHolder(what), source, x, y, z, volume, pitch, 0));
+		}
+	}
+
+	private static <T> void effect(boolean sound, StreamCodec<RegistryFriendlyByteBuf, T> form, T what) {
+		RegistryFriendlyByteBuf bytes = new RegistryFriendlyByteBuf(Unpooled.buffer(), Minecraft.getInstance().level.registryAccess());
+		try {
+			form.encode(bytes, what);
+		} catch (RuntimeException e) {
+			// The mod has not registered it, so Frost does not know it either.
+			return;
+		}
+		try {
+			out.writeByte(EFFECT);
+			out.writeInt(1 + bytes.readableBytes());
+			out.writeBoolean(sound);
+			bytes.readBytes(out, bytes.readableBytes());
+			out.flush();
+		} catch (IOException e) {
+			// The listener hears it too.
+		}
+	}
+
+	private static void sendShapes() {
+		try {
+			byte[] shapes = Shapes.now(Minecraft.getInstance());
+			if (shapes != null) {
+				out.writeByte(SHAPES);
+				out.writeInt(shapes.length);
+				out.write(shapes);
+				out.flush();
+			}
+		} catch (IOException e) {
+			// The listener hears it too.
+		}
 	}
 
 	/** Only what is different from the last picture. */
 	private static void send() {
+		//? 26.2..
 		try (var view = copy.map(true, false)) {
+		//? ..26.2
+		//try (var view = RenderSystem.getDevice().createCommandEncoder().mapBuffer(copy, true, false)) {
+		//? end
 			ByteBuffer now = view.data();
 			ByteBuffer old = ByteBuffer.wrap(before);
 			int row = width * 4;

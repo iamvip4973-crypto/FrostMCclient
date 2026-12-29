@@ -12,11 +12,14 @@ use flate2::read::ZlibDecoder;
 use flate2::write::ZlibEncoder;
 
 use crate::buf::{Bad, Reader, Writer};
+use crate::commands::Commands;
 use crate::event::{self, Closed, Event, Spawn};
 use crate::fabric::{Fabric, Heard};
+use crate::loaders;
 use crate::nbt::Nbt;
 use crate::packs::{self, PackOffer};
 use crate::relay::Relay;
+use crate::secure::{self, Account, Chat, Lock, Locks, Unlock, hold};
 use crate::version::{self, V26_2, V26_4, before, version};
 
 /// The protocol's own limits.
@@ -39,7 +42,11 @@ pub struct Options {
     pub transferred: bool,
     /// It is the server of a world on this computer.
     pub own: bool,
+    /// The first of the relays answers the server before the game, because both have a loader that Frost does not speak
+    /// for. The text is what its client adds to the name of the server.
+    pub guided: Option<&'static str>,
     pub cookies: Cookies,
+    pub account: Option<Account>,
 }
 
 /// What servers have asked to keep, for the one that they send the player to.
@@ -51,11 +58,19 @@ pub struct Output {
     pub threshold: i32,
     /// Towards the server of a game, whose packets may be those of an older version.
     pub playing: bool,
+    pub(crate) cipher: Option<Lock>,
+}
+
+impl Output {
+    pub fn new(stream: TcpStream) -> Self {
+        Self { stream, threshold: -1, playing: false, cipher: None }
+    }
 }
 
 pub struct Connection {
     pub events: Receiver<Event>,
     output: Arc<Mutex<Output>>,
+    chat: Arc<Mutex<Chat>>,
 }
 
 impl Drop for Connection {
@@ -75,23 +90,39 @@ impl Connection {
         // The server sends something at least every 15 seconds.
         stream.set_read_timeout(Some(Duration::from_secs(30)))?;
         stream.set_write_timeout(Some(Duration::from_secs(10)))?;
-        let output = Arc::new(Mutex::new(Output { stream: stream.try_clone()?, threshold: -1, playing: false }));
+        let output = Arc::new(Mutex::new(Output::new(stream.try_clone()?)));
+        let chat = Arc::<Mutex<Chat>>::default();
         let session = Session {
+            chat: Arc::clone(&chat),
             input: Input::new(stream),
             output: Arc::clone(&output),
             sender,
             relays: std::mem::take(&mut options.relays),
             own: options.own,
+            guided: options.guided.is_some(),
             skipped: Vec::new(),
             cookies: Arc::clone(&options.cookies),
         };
         std::thread::Builder::new().name("frost-net".into()).spawn(move || session.run(&options))?;
-        Ok(Self { events, output })
+        Ok(Self { events, output, chat })
     }
 
     /// A failed write is not reported here: the reading side sees the closed connection.
     pub fn send(&self, packet: &Writer) {
         let _ = send(&self.output, packet);
+    }
+
+    /// Signed if the player has a key for it.
+    pub fn say(&self, text: &str, unix_ms: i64) {
+        // Held until it is sent: the server wants the messages in their order.
+        let mut chat = hold(&self.chat);
+        self.send(&chat.say(text, unix_ms));
+    }
+
+    /// A command without its slash. What the player says in it is signed.
+    pub fn command(&self, text: &str, known: &Commands, unix_ms: i64) {
+        let mut chat = hold(&self.chat);
+        self.send(&chat.command(text, known.said(text), unix_ms));
     }
 }
 
@@ -112,7 +143,11 @@ pub fn send(output: &Mutex<Output>, packet: &Writer) -> io::Result<()> {
             encoder.finish()?
         }
     };
-    output.stream.write_all(&Writer::packet(body.len() as i32).raw(&body).0)
+    let mut frame = Writer::packet(body.len() as i32).raw(&body).0;
+    if let Some(cipher) = &mut output.cipher {
+        secure::lock(cipher, &mut frame);
+    }
+    output.stream.write_all(&frame)
 }
 
 #[derive(Debug)]
@@ -139,6 +174,7 @@ impl From<Bad> for Stop {
 /// One direction of a connection, as packets.
 pub struct Input {
     stream: BufReader<TcpStream>,
+    cipher: Option<Unlock>,
     pub compressed: bool,
     frame: Vec<u8>,
     pub packet: Vec<u8>,
@@ -151,14 +187,22 @@ struct Session {
     /// Once the login is over.
     relays: Vec<Relay>,
     own: bool,
+    guided: bool,
     /// Kinds of packets that could not be read.
     skipped: Vec<i32>,
     cookies: Cookies,
+    chat: Arc<Mutex<Chat>>,
 }
 
 impl Input {
     pub fn new(stream: TcpStream) -> Self {
-        Self { stream: BufReader::with_capacity(1 << 16, stream), compressed: false, frame: Vec::new(), packet: Vec::new() }
+        Self {
+            stream: BufReader::with_capacity(1 << 16, stream),
+            cipher: None,
+            compressed: false,
+            frame: Vec::new(),
+            packet: Vec::new(),
+        }
     }
 
     /// Reads the next packet into `self.packet` and gives its id. The fields start at the returned place.
@@ -167,6 +211,9 @@ impl Input {
         for i in 0.. {
             let mut byte = [0];
             self.stream.read_exact(&mut byte)?;
+            if let Some(cipher) = &mut self.cipher {
+                secure::unlock(cipher, &mut byte);
+            }
             len |= usize::from(byte[0] & 0x7F) << (7 * i);
             if byte[0] & 0x80 == 0 {
                 break;
@@ -178,6 +225,9 @@ impl Input {
         debug_assert!(len <= MAX_FRAME);
         self.frame.resize(len, 0);
         self.stream.read_exact(&mut self.frame)?;
+        if let Some(cipher) = &mut self.cipher {
+            secure::unlock(cipher, &mut self.frame);
+        }
         let mut r = Reader::new(&self.frame);
         let size = if self.compressed { r.var()? } else { 0 };
         self.packet.clear();
@@ -219,27 +269,37 @@ impl Session {
 
     fn play(&mut self, options: &Options) -> Result<std::convert::Infallible, Stop> {
         let port = options.port.to_be_bytes();
-        self.send(&Writer::packet(0).var(version().protocol).string(&options.host).raw(&port).var(if options.transferred {
-            3
-        } else {
-            2
-        }))?;
-        self.send(&Writer::packet(0).string(&options.name).raw(&[0; 16]))?;
-        self.log_in()?;
+        self.send(
+            &Writer::packet(0)
+                .var(version().protocol)
+                .string(&format!("{}{}", options.host, options.guided.unwrap_or_default()))
+                .raw(&port)
+                .var(if options.transferred { 3 } else { 2 }),
+        )?;
+        self.send(&Writer::packet(0).string(&options.name).raw(&options.account.as_ref().map_or([0; 16], |a| a.id)))?;
+        self.log_in(options)?;
         self.send(&client_information(0, options.view_distance, &options.language))?;
         let mut registries = Registries::default();
         self.configure(&mut registries)?;
         self.game(options, registries)
     }
 
-    /// The server's announced compression starts in both directions around our `answer`.
-    fn apply(&mut self, options: u8, threshold: i32, answer: &Writer) -> Result<(), Stop> {
+    /// What the server has announced starts in both directions around our `answer`.
+    fn apply(&mut self, options: u8, threshold: i32, locks: &mut Option<Locks>, answer: &Writer) -> Result<(), Stop> {
         self.send(answer)?;
+        if options & 1 != 0 {
+            self.encrypt(locks.take().ok_or_else(|| Bad::from("the server encrypts without a key"))?);
+        }
         if options & 2 != 0 {
             lock(&self.output).threshold = threshold;
             self.input.compressed = threshold >= 0;
         }
         Ok(())
+    }
+
+    fn encrypt(&mut self, (to, from): Locks) {
+        lock(&self.output).cipher = Some(to);
+        self.input.cipher = Some(from);
     }
 
     /// The answer to a question for a cookie.
@@ -262,8 +322,8 @@ impl Session {
         Ok(())
     }
 
-    fn log_in(&mut self) -> Result<(), Stop> {
-        let mut threshold = -1;
+    fn log_in(&mut self, options: &Options) -> Result<(), Stop> {
+        let (mut threshold, mut locks) = (-1, None);
         loop {
             let (id, start) = self.input.read()?;
             let mut r = Reader::new(&self.input.packet[start..]);
@@ -271,7 +331,13 @@ impl Session {
                 // JSON here, unlike anywhere else.
                 0 => return Err(Stop::Server(Nbt::String(r.string()?))),
                 1 => {
-                    return Err(Bad::from("this server needs a Microsoft account, which Frost cannot sign in to yet").into());
+                    let (answer, agreed) = secure::agree(&mut r, &options.name, options.account.as_ref())?;
+                    self.send(&answer)?;
+                    if before(V26_4) {
+                        self.encrypt(agreed);
+                    } else {
+                        locks = Some(agreed);
+                    }
                 }
                 2 => {
                     let id = r.take(16)?.try_into().map_err(|_| Bad::from("no id"))?;
@@ -284,10 +350,10 @@ impl Session {
                         self.send(&Writer::packet(3))?;
                     } else {
                         let options = r.u8()?;
-                        self.apply(options, threshold, &Writer::packet(3))?;
+                        self.apply(options, threshold, &mut locks, &Writer::packet(3))?;
                     }
-                    for relay in &mut self.relays {
-                        relay.begin(id, name.clone(), Arc::clone(&self.output));
+                    for (i, relay) in self.relays.iter_mut().enumerate() {
+                        relay.begin(id, name.clone(), Arc::clone(&self.output), self.guided && i == 0);
                     }
                     return Ok(());
                 }
@@ -307,7 +373,7 @@ impl Session {
                 5 => self.send(&self.cookie(4, &r.string()?))?,
                 6 => {
                     let options = r.u8()?;
-                    self.apply(options, threshold, &Writer::packet(5))?;
+                    self.apply(options, threshold, &mut locks, &Writer::packet(5))?;
                 }
                 _ => {
                     return Err(Bad::from(format!("unexpected packet {id} while logging in")).into());
@@ -328,6 +394,14 @@ impl Session {
             let mut r = Reader::new(&self.input.packet[start..]);
             match id {
                 0 => self.send(&self.cookie(1, &r.string()?))?,
+                1 if self.guided => {
+                    if let Some(numbers) = loaders::numbers(&mut r)? {
+                        self.tell(Event::Numbers(vec![numbers]))?;
+                    }
+                }
+                // The guest does it, after what it has to say.
+                5 if self.guided => {}
+                3 if self.guided => return Ok(()),
                 1 => match fabric.hear(&mut r)? {
                     Heard::Nothing => {}
                     Heard::Answer(answer) => self.send(&answer)?,
@@ -390,6 +464,12 @@ impl Session {
                 self.relays.iter_mut().for_each(|r| r.pass(&self.input.packet));
             }
             let mut r = Reader::new(&self.input.packet[start..]);
+            if id == 67 {
+                let mut chat = hold(&self.chat);
+                if let Some(answer) = chat.heard(&mut Reader::new(r.data))? {
+                    self.send(&answer)?;
+                }
+            }
             match id {
                 12 => {
                     let chunks = r.var()?.max(1) as f32;
@@ -425,6 +505,12 @@ impl Session {
                     Ok(Some(event)) => {
                         if let Event::Joined { spawn: new, .. } | Event::Respawned(new) = &event {
                             spawn = new.clone();
+                        }
+                        if matches!(event, Event::Joined { .. }) {
+                            let mut chat = hold(&self.chat);
+                            if let Some(key) = chat.begin(options.account.as_ref())? {
+                                self.send(&key)?;
+                            }
                         }
                         self.tell(event)?;
                     }

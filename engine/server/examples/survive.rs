@@ -52,7 +52,9 @@ impl Life {
             relays: Vec::new(),
             transferred: false,
             cookies: Default::default(),
+            account: None,
             own: true,
+            guided: None,
         });
         let names = std::fs::read_to_string(data.join("registries.json")).unwrap();
         let names: serde_json::Value = serde_json::from_str(&names).unwrap();

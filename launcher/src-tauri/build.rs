@@ -24,6 +24,12 @@ fn main() {
     // cannot be called from the frontend.
     let commands = tauri_build::AppManifest::new().commands(&[
         "app_info",
+        "account_get",
+        "account_begin",
+        "account_open_page",
+        "account_finish",
+        "account_cancel",
+        "account_sign_out",
         "catalog",
         "instances_list",
         "instance_create",

@@ -56,7 +56,9 @@ impl Life {
             relays: Vec::new(),
             transferred: false,
             cookies: Default::default(),
+            account: None,
             own: true,
+            guided: None,
         });
         let read = |name: &str| std::fs::read_to_string(data.join(name)).unwrap();
         let mut life = Life {

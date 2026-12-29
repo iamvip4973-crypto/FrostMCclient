@@ -41,7 +41,7 @@ What other projects say about themselves is their claim; we ran none of them.
 | **Sodium** | PolyForm Shield 1.0.0 | Renderer | Do not copy: the licence forbids competing products |
 | **Iris** | LGPL-3.0 | Shaders | Do not copy into Frost |
 
-Frost is under GPL-3.0 since 2026-12-28 (ADR-0060). We still take no code of GPL or LGPL projects (AGENTS.md section 5b).
+Frost is under GPL-3.0 since 2026-12-28 (ADR-0065). We still take no code of GPL or LGPL projects (AGENTS.md section 5b).
 
 ## 3. Minecraft version
 
@@ -70,8 +70,8 @@ Sodium where it exists, not old OpenGL Minecraft.
 - Microsoft account, Xbox Live, XSTS, then Minecraft services. Mojang reviews applications by hand
   before they may use the Minecraft services. We found this in a mirror of a Mojang help article and
   in the earlier study, and could not open the official page: **confirm before planning on it.**
-- Frost stays offline-only until the owner starts that milestone (ADR-0022). Approval can take time
-  that we do not control, so applying early costs nothing.
+- The sign-in is built (ADR-0062) and no game starts without it (ADR-0064). Mojang refused the first application on 2026-12-29,
+  so it was not tried with a real account.
 - Tokens are stored through the operating system's credential store, never in a file or log.
 - No way round a licence check, in any client.
 

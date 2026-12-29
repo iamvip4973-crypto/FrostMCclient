@@ -1,5 +1,5 @@
-//! Java mods in Frost's folder. Those for Fabric run on the server of the player's own worlds. What mods of any loader show
-//! runs in Minecraft's client next to Frost.
+//! Java mods in Frost's folder. Those of one loader run on the server of the player's own worlds. What mods of any loader
+//! show runs in Minecraft's client next to Frost.
 
 use std::path::{Path, PathBuf};
 
@@ -31,6 +31,8 @@ pub struct JavaMod {
     pub version: String,
     pub about: String,
     pub runs: Runs,
+    /// What it does in worlds rests, because those run with this other loader.
+    pub rests: Option<Loader>,
     pub on: bool,
     /// What Frost knows about it: whether it was tried, or why it does not run.
     pub status: Status,
@@ -68,17 +70,48 @@ pub fn list(folder: &Path, loaders: &[Loader]) -> Vec<JavaMod> {
             m.problem = Some(finding);
         }
     }
+    let home = home(&mods, loaders);
+    for m in mods.iter_mut().filter(|m| m.loader.is_some_and(|l| l != home)) {
+        let misses = m.runs == Runs::InWorlds || m.runs == Runs::Everywhere && m.has_things();
+        m.rests = misses.then_some(home);
+        if m.runs == Runs::Everywhere {
+            m.runs = Runs::InClient;
+        }
+    }
     mods
 }
 
-fn files(mods: Vec<JavaMod>, runs: &[Runs]) -> Vec<PathBuf> {
-    let mods = mods.into_iter().filter(|m| m.on && runs.contains(&m.runs));
+/// The loader of the own worlds, because a server can only have one: the first whose mods bring blocks or items, or else
+/// the first whose mods have anything to do there.
+fn home(mods: &[JavaMod], loaders: &[Loader]) -> Loader {
+    let on = |l: Loader| mods.iter().filter(move |m| m.loader == Some(l) && m.runs_in_worlds());
+    // shortcut: no world runs with Quilt, which has no version for the newest Minecraft. Upgrade once it has one.
+    let mut able = loaders.iter().copied().filter(|l| *l != Loader::Quilt && on(*l).next().is_some());
+    let first = able.next().unwrap_or(Loader::Fabric);
+    let Some(second) = able.next() else { return first };
+    std::iter::once(first).chain([second]).chain(able).find(|l| on(*l).any(JavaMod::has_things)).unwrap_or(first)
+}
+
+impl JavaMod {
+    fn runs_in_worlds(&self) -> bool {
+        self.on && self.rests.is_none() && matches!(self.runs, Runs::InWorlds | Runs::Everywhere)
+    }
+
+    /// Whether it brings blocks or items. A damaged file stops the server, which says what is wrong with it.
+    fn has_things(&self) -> bool {
+        Pack::open(&self.file, &[]).is_ok_and(|p| p.has_things())
+    }
+}
+
+fn files(mods: Vec<JavaMod>, wanted: impl Fn(&JavaMod) -> bool) -> Vec<PathBuf> {
+    let mods = mods.into_iter().filter(|m| m.on && wanted(m));
     mods.filter_map(|m| std::path::absolute(m.file).ok()).collect()
 }
 
-/// The files of the mods that run in own worlds.
-pub fn running(folder: &Path) -> Vec<PathBuf> {
-    files(list(folder, &[Loader::Fabric]), &[Runs::InWorlds, Runs::Everywhere])
+/// The files of the mods that run in own worlds, and their loader.
+pub fn running(folder: &Path, loaders: &[Loader]) -> (Loader, Vec<PathBuf>) {
+    let mods = list(folder, loaders);
+    (home(&mods, loaders), files(mods, JavaMod::runs_in_worlds))
 }
 
 /// The files of the mods for Minecraft's clients next to Frost, for each loader. None if no mod has anything to do there.
@@ -91,17 +124,14 @@ pub fn for_guests(folder: &Path, loaders: &[Loader]) -> Vec<(Loader, Vec<PathBuf
         let takes = |l| l == Some(loader) || quilt && loader == Loader::Quilt && l == Some(Loader::Fabric);
         let own: Vec<_> = mods.iter().filter(|m| takes(m.loader)).cloned().collect();
         let shows = own.iter().any(|m| m.on && matches!(m.runs, Runs::InClient | Runs::Everywhere));
-        shows.then(|| (loader, files(own, &[Runs::InWorlds, Runs::InClient, Runs::Everywhere])))
+        shows.then(|| (loader, files(own, |m| !matches!(m.runs, Runs::Nowhere | Runs::Unknown))))
     };
     loaders.iter().filter(|l| !(quilt && **l == Loader::Fabric)).filter_map(|l| of(*l)).collect()
 }
 
 /// Names of the mods that run and bring blocks or items.
-pub fn with_things(folder: &Path) -> Vec<String> {
-    let mods =
-        list(folder, &[Loader::Fabric]).into_iter().filter(|m| m.on && matches!(m.runs, Runs::InWorlds | Runs::Everywhere));
-    // A damaged file stops the server, which says what is wrong with it.
-    mods.filter(|m| Pack::open(&m.file, &[]).is_ok_and(|p| p.has_things())).map(|m| m.name).collect()
+pub fn with_things(folder: &Path, loaders: &[Loader]) -> Vec<String> {
+    list(folder, loaders).into_iter().filter(|m| m.runs_in_worlds() && m.has_things()).map(|m| m.name).collect()
 }
 
 /// In the form of Fabric's `addMods`.
@@ -127,6 +157,7 @@ fn read(file: PathBuf, loaders: &[Loader]) -> JavaMod {
                 version: String::new(),
                 about: String::new(),
                 runs: Runs::Unknown,
+                rests: None,
                 on,
                 status: Status::Incompatible,
                 note,
@@ -144,14 +175,12 @@ fn read(file: PathBuf, loaders: &[Loader]) -> JavaMod {
         about: facts.about.clone(),
         runs: match facts.backend() {
             _ if !there => Runs::Unknown,
-            // The server of own worlds has Fabric.
-            Backend::WorldsAndClient if loader != Loader::Fabric => Runs::InClient,
-            Backend::Worlds if loader != Loader::Fabric => Runs::Nowhere,
             Backend::NotNeeded => Runs::Nowhere,
             Backend::Client => Runs::InClient,
             Backend::WorldsAndClient => Runs::Everywhere,
             Backend::Worlds => Runs::InWorlds,
         },
+        rests: None,
         on,
         file,
         loader: Some(loader),
@@ -213,7 +242,7 @@ mod tests {
         assert_eq!(found[4].problem.as_ref().unwrap().missing.as_deref(), Some("lib"));
         assert_eq!((found[3].status, found[5].status), (Status::Untested, Status::Incompatible));
         let names = |files: Vec<PathBuf>| files.iter().map(|f| file_name(f)).collect::<Vec<_>>();
-        assert_eq!(names(running(&folder)), ["a.jar", "f.jar"]);
+        assert_eq!(names(running(&folder, &[Loader::Fabric]).1), ["a.jar", "f.jar"]);
         let guests =
             |loaders: &[Loader]| for_guests(&folder, loaders).into_iter().map(|(l, files)| (l, names(files))).collect::<Vec<_>>();
         assert_eq!(guests(&[Loader::Fabric])[0].1, ["a.jar", "e.jar", "f.jar"]);
@@ -224,6 +253,20 @@ mod tests {
         let both = [Loader::Fabric, Loader::NeoForge];
         assert_eq!((neo(&both).runs, neo(&both).problem), (Runs::InClient, None));
         assert_eq!(guests(&both)[1], (Loader::NeoForge, vec!["g.jar".to_owned()]));
+        // Worlds run with NeoForge if only its mods bring something.
+        assert_eq!(running(&folder, &both).0, Loader::Fabric);
+        jar("h.jar", "META-INF/neoforge.mods.toml", "modLoader = 'javafml'\n[[mods]]\nmodId = 'h'\ndisplayName = 'hats'");
+        let mut zip =
+            zip::ZipWriter::new_append(File::options().read(true).write(true).open(folder.join(FOLDER).join("h.jar")).unwrap())
+                .unwrap();
+        zip.start_file("assets/h/blockstates/hat.json", zip::write::SimpleFileOptions::default()).unwrap();
+        zip.finish().unwrap();
+        let (loader, files) = running(&folder, &both);
+        assert_eq!((loader, names(files)), (Loader::NeoForge, vec!["h.jar".to_owned(), "g.jar".to_owned()]));
+        assert_eq!(with_things(&folder, &both), ["hats"]);
+        let fast = list(&folder, &both).into_iter().find(|m| m.name == "Fast").unwrap();
+        assert_eq!((fast.rests, neo(&both).rests), (Some(Loader::NeoForge), None));
+        std::fs::remove_file(folder.join(FOLDER).join("h.jar")).unwrap();
         std::fs::remove_file(folder.join(FOLDER).join("g.jar")).unwrap();
         // Without them there is no need for a guest.
         let off = |name: &str| {

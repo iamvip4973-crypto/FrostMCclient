@@ -14,6 +14,7 @@ use frost_resolver::Loader;
 use glam::Mat4;
 use winit::keyboard::KeyCode;
 
+use crate::account::Login;
 use crate::art::Art;
 use crate::audio::{self, Audio, Ears, Noise, Place};
 use crate::bodies::Stage;
@@ -57,6 +58,7 @@ pub struct Shell {
     pub menu: Menu,
     pub game: Option<Game>,
     pub quit: bool,
+    pub login: Option<Login>,
     look: Arc<Look>,
     words: Rc<Words>,
     facts: Rc<Facts>,
@@ -162,6 +164,7 @@ impl Shell {
             menu,
             game: None,
             quit: false,
+            login: None,
             words: Rc::new(words),
             facts: Rc::new(facts),
             colors: Rc::new(colors),
@@ -242,27 +245,48 @@ impl Shell {
         self.guests.iter().find(|g| g.page && !self.menu.is_open() && self.game.as_ref().is_some_and(|g| g.ready))
     }
 
-    /// Minecraft's client hears the next server as well, if there are mods for it. It is started when it is needed.
-    fn invite(&mut self) -> Result<Vec<Relay>, String> {
+    /// One that has stopped is not waited for.
+    pub fn mods_are_here(&self) -> bool {
+        self.guests.iter().all(|g| g.here)
+    }
+
+    /// The world's server speaks to clients of its loader only. Then the guest answers it.
+    fn guided(&self) -> bool {
+        self.local.as_ref().and_then(|l| l.loader).is_some_and(|l| l != Loader::Fabric)
+    }
+
+    /// Starts Minecraft's client if the next server has or shows something for it, and ends the ones that are not needed.
+    fn call_guests(&mut self) -> Result<(), String> {
         // Frost's own server does not say everything that Minecraft's client needs.
         let ours = self.local.as_ref().is_some_and(|l| l.world.is_some() && l.process().is_none());
-        let wanted = if ours { Vec::new() } else { java_mods::for_guests(&self.folder, &self.tools.kinds()) };
-        self.guests.retain(|g| wanted.iter().any(|(loader, mods)| (*loader, mods) == (g.loader, &g.mods)));
-        let mut relays = Vec::new();
-        for (loader, mods) in wanted {
-            let at = match self.guests.iter().position(|g| g.loader == loader) {
-                Some(at) => at,
-                None => {
-                    let (player, size) = (&self.settings.player, self.input.screen_size);
-                    self.guests.push(Guest::start(&self.tools, (loader, mods), &self.folder, player, size)?);
-                    self.guests.len() - 1
-                }
-            };
-            let (relay, port) = Relay::open(matches!(loader, Loader::Fabric | Loader::Quilt)).map_err(|e| e.to_string())?;
-            self.guests[at].join(port);
-            relays.push(relay);
+        let kinds = self.tools.kinds();
+        let mut wanted = if ours { Vec::new() } else { java_mods::for_guests(&self.folder, &kinds) };
+        // Clients of other loaders do not know what the mods of this world bring.
+        if let Some(set) = &self.wanted {
+            wanted.retain(|(l, _)| *l == set.loader || (*l, set.loader) == (Loader::Quilt, Loader::Fabric));
+            if wanted.is_empty() && self.guided() {
+                wanted.push((set.loader, set.mods.clone()));
+            }
         }
-        Ok(relays)
+        self.guests.retain(|g| wanted.iter().any(|(loader, mods)| (*loader, mods) == (g.loader, &g.mods)));
+        for (loader, mods) in wanted {
+            if self.guests.iter().all(|g| g.loader != loader) {
+                let (player, size) = (&self.settings.player, self.input.screen_size);
+                self.guests.push(Guest::start(&self.tools, (loader, mods), &self.folder, player, size)?);
+            }
+        }
+        Ok(())
+    }
+
+    /// Minecraft's client hears the next server as well.
+    fn invite(&mut self) -> Result<Vec<Relay>, String> {
+        self.call_guests()?;
+        let relay = |guest: &mut Guest| {
+            let (relay, port) = Relay::open(matches!(guest.loader, Loader::Fabric | Loader::Quilt)).map_err(|e| e.to_string())?;
+            guest.join(port);
+            Ok(relay)
+        };
+        self.guests.iter_mut().map(relay).collect()
     }
 
     /// A loader that was wanted is there, or cannot be.
@@ -612,7 +636,8 @@ impl Shell {
 
     /// Whether the facts of the wanted mods are there. Begins to read them if nobody has.
     fn read_mods(&mut self) -> Result<bool, String> {
-        let set = self.wanted.clone().unwrap_or_else(|| Set { mods: Vec::new(), data: self.plain[1].clone() });
+        let set =
+            self.wanted.clone().unwrap_or_else(|| Set { loader: Loader::Fabric, mods: Vec::new(), data: self.plain[1].clone() });
         if set.is_read() {
             return Ok(true);
         }
@@ -643,10 +668,20 @@ impl Shell {
         }
         let cookies = Arc::clone(&self.cookies);
         let own = self.local.as_ref().is_some_and(|l| l.world.is_some());
+        let loader = self.local.as_ref().and_then(|l| l.loader).filter(|_| self.guided());
+        let guided = loader.map(Start::mark);
+        if let Some(loader) = loader {
+            self.menu.doing(format!("Starting the mods for {}", loader.label()));
+        }
+        // A world on this computer does not check accounts.
+        let login = self.login.clone().filter(|_| !own);
         // Looking up the name and connecting can take many seconds.
         std::thread::spawn(move || {
+            let name = login.as_ref().map_or(name, |l| l.name.clone());
+            let account = login.and_then(|l| l.account());
             let (host, port) = servers::find(place);
-            let options = Options { host, port, name, view_distance, language, relays, transferred, cookies, own };
+            let options =
+                Options { guided, host, port, name, view_distance, language, relays, transferred, cookies, own, account };
             drop(sender.send(Connection::open(options).map_err(|e| e.to_string())));
         });
         self.joining = Some((address, answer));
@@ -694,6 +729,11 @@ impl Shell {
                 // At the same time as the server starts. What goes wrong is said when it runs.
                 if self.reading.is_none() {
                     let _ = self.read_mods();
+                }
+                // The server waits for it. At the first time the computer has enough to do with reading.
+                if self.guided() && self.reading.is_none() {
+                    // What is wrong is said when it is needed.
+                    let _ = self.call_guests();
                 }
             }
             Err(reason) => self.menu.show(menu::message("The world does not open", reason)),
@@ -795,7 +835,8 @@ impl Shell {
             }
         }
         if let Some(game) = &mut self.game {
-            game.guest_shows = self.guests.iter().any(|g| matches!(g.loader, Loader::Fabric | Loader::Quilt));
+            game.guest_shows =
+                self.guests.iter().any(|g| self.worn.is_some() || matches!(g.loader, Loader::Fabric | Loader::Quilt));
             game.receive(&mut renderer.terrain);
             // A server may ask something on the way.
             if game.ready || matches!(game.screen, Screen::Form(_)) {
@@ -826,18 +867,27 @@ impl Shell {
         }
         let size = self.input.screen_size;
         let scale = ui::scale(size, self.settings.interface_scale) as u8;
+        let guided = self.guided();
+        let mut lost = None;
         self.guests.retain_mut(|guest| {
             let overlay = &mut renderer.overlays[guest.loader as usize];
-            let hints = self.game.as_mut().map(|g| g.hints.get_mut());
-            let Some(reason) = guest.receive(overlay, hints, size, scale) else { return true };
+            let Some(reason) = guest.receive(overlay, self.game.as_mut(), size, scale) else { return true };
             // The world goes on without them.
             overlay.clear();
             if let Some(game) = &mut self.game {
+                if guided && !game.ready {
+                    lost = Some(reason);
+                    return false;
+                }
+                game.shapes.retain(|_, shape| shape.loader != guest.loader);
                 let line = format!("The mods for {} have stopped and start again when you join. {reason}", guest.loader.label());
                 game.chat.add(game.ticks, crate::text::colored(line, [255, 170, 0]));
             }
             false
         });
+        if let Some(reason) = lost {
+            self.leave_with(menu::message("The mods of this world do not start", reason));
+        }
         match self.guests.iter_mut().find_map(|g| g.chosen.take()) {
             Some(Chosen::Leave) if self.game.is_some() => self.leave(),
             Some(Chosen::Options) if self.game.is_some() => self.menu.show(Page::Settings),

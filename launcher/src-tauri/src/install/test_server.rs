@@ -16,6 +16,7 @@ use super::net::Endpoints;
 pub struct Reply {
     body: Vec<u8>,
     etag: Option<String>,
+    status: Option<u16>,
     redirect: Option<String>,
     fail_first: (u32, u16),
     /// Hang up after this many bytes, this many times.
@@ -37,6 +38,11 @@ impl Reply {
             redirect: Some(to.to_owned()),
             ..Self::default()
         }
+    }
+
+    pub fn status(mut self, status: u16) -> Self {
+        self.status = Some(status);
+        self
     }
 
     pub fn etag(mut self, etag: &str) -> Self {
@@ -209,7 +215,7 @@ fn answer(
                 } else if unchanged {
                     304
                 } else {
-                    200
+                    reply.status.unwrap_or(200)
                 };
                 (status, reply.clone())
             }
@@ -230,7 +236,7 @@ fn answer(
     let (status, body) = match status {
         200 if start > 0 && start >= size => (416, &[][..]),
         200 if start > 0 => (206, &reply.body[start..]),
-        200 => (200, &reply.body[..]),
+        other if other == 200 || reply.status == Some(other) => (other, &reply.body[..]),
         other => (other, &[][..]),
     };
     let entry = (path.to_owned(), status, start);

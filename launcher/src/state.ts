@@ -1,6 +1,7 @@
 // Launcher-wide state and the actions that change it.
 import { listen } from '@tauri-apps/api/event';
 import {
+	type Account,
 	api,
 	type AppError,
 	type AppInfo,
@@ -19,6 +20,7 @@ export interface Loaded {
 	info: AppInfo;
 	catalog: Catalog;
 	settings: Settings;
+	account: Account;
 	instances: Instance[];
 	activeId: string | null;
 	/** Kept up to date by the backend, four times a second while something runs. */
@@ -31,8 +33,9 @@ export interface Loaded {
 export const app = createStore<Loaded>({} as Loaded);
 
 export async function boot(): Promise<void> {
-	const [info, catalog, settings, list, tasks, games] = await Promise.all([
+	const [info, account, catalog, settings, list, tasks, games] = await Promise.all([
 		api.appInfo(),
+		api.account(),
 		api.catalog(),
 		api.settings(),
 		api.instances(),
@@ -40,7 +43,7 @@ export async function boot(): Promise<void> {
 		api.games(),
 	]);
 	const { instances, active_id: activeId } = list;
-	app.set({ info, catalog, settings, instances, activeId, tasks, games });
+	app.set({ info, account, catalog, settings, instances, activeId, tasks, games });
 	await listen<DownloadTask[]>('downloads', (event) => showTasks(event.payload));
 	await listen<Game[]>('games', (event) => showGames(event.payload));
 	// The window is usable with the known versions while this takes its time.
@@ -104,24 +107,23 @@ export const useGame = (instanceId: string): Game | undefined =>
 
 /** Dialogs that open from several pages. */
 export const dialogs = createStore<{
-	/** playNext: the instance to start once there is a name. */
-	player: { playNext: string | null } | null;
+	/** playNext: the instance to start once somebody is signed in. */
+	account: { playNext: string | null } | null;
 	/** The instance whose game log is shown. */
 	log: string | null;
-}>({ player: null, log: null });
+}>({ account: null, log: null });
 
-export const choosePlayer = (open: boolean, playNext: string | null = null) =>
-	dialogs.set({ player: open ? { playNext } : null });
+export const showAccount = (open: boolean, playNext: string | null = null) =>
+	dialogs.set({ account: open ? { playNext } : null });
 
 export const showLog = (instanceId: string | null) => dialogs.set({ log: instanceId });
 
-/** Starts the game, after asking for a player name if there is none yet. */
+/** Starts the game, after asking who plays if that is not known yet. */
 export async function play(instanceId: string): Promise<void> {
-	if (app.get().settings.player_name === '') {
-		choosePlayer(true, instanceId);
-		return;
-	}
+	if (app.get().account.name === null) return showAccount(true, instanceId);
 	await attempt(() => api.startGame(instanceId));
+	// An account that no longer owns the game was signed out.
+	await attempt(async () => app.set({ account: await api.account() }));
 	// When it was played last, or that it has to be repaired first.
 	await attempt(refreshInstances);
 }

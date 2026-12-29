@@ -189,7 +189,7 @@ impl Paint {
         Self { flags: self.flags | GLINT, ..self }
     }
 
-    fn shaded(&self, normal: Vec3) -> [u8; 4] {
+    pub fn shaded(&self, normal: Vec3) -> [u8; 4] {
         let Some(lamps) = self.lamps else { return self.color };
         let normal = normal.normalize_or_zero();
         let strength = (0.4 + lamps.iter().map(|l| 0.6 * l.dot(normal).max(0.0)).sum::<f32>()).min(1.0);

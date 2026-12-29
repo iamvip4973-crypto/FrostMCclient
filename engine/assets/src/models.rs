@@ -102,8 +102,10 @@ pub struct Models {
     states: Vec<Box<[Part]>>,
     /// Water still, water flowing, lava still, lava flowing.
     pub fluids: [u16; 4],
-    /// Texture of the particles, by state.
+    /// Texture of the particles, by state. Fluids of mods look like it, because how they are drawn is only in the mod's code.
     pub particles: Vec<u16>,
+    /// The one for flowing, by the texture of a mod's fluid that stands still.
+    pub flowing: HashMap<u16, u16>,
 }
 
 impl Models {
@@ -137,6 +139,11 @@ impl Models {
                 // Blocks that shine have no soft shadows on themselves.
                 let occlusion = table.states[id].light == 0;
                 let particle = applied.first().map_or(0, |a| baker.particle(a));
+                if table.states[id].foreign_fluid
+                    && let Some(first) = applied.first()
+                {
+                    baker.flowing(first, particle);
+                }
                 let parts = applied.iter().map(|a| baker.part(a, occlusion)).collect();
                 baker.out.states.push(parts);
                 baker.out.particles.push(particle);
@@ -236,6 +243,18 @@ impl Baker<'_> {
             return 0;
         };
         self.sprites.sprite(self.pack, texture, &mut [[0.0; 2]; 4]).layer
+    }
+
+    /// Finds the texture for flowing by its usual names.
+    fn flowing(&mut self, apply: &Value, still: u16) {
+        let model = self.model(apply.get(0).unwrap_or(apply)["model"].as_str().unwrap_or_default());
+        let Some((texture, _)) = texture(&model.textures, "#particle") else { return };
+        let names = ["flow", "flowing"].map(|to| texture.replace("still", to));
+        let found = names.iter().find(|n| *n != texture && self.pack.read(&format!("textures/{n}.png")).is_some());
+        if let Some(name) = found {
+            let flowing = self.sprites.sprite(self.pack, name, &mut [[0.0; 2]; 4]).layer;
+            self.out.flowing.insert(still, flowing);
+        }
     }
 
     fn part(&mut self, apply: &Value, occlusion: bool) -> Part {

@@ -15,26 +15,31 @@ const write = (name, content) => {
 	fs.writeFileSync(file, typeof content === "string" || Buffer.isBuffer(content) ? content : JSON.stringify(content));
 };
 
-/** A 16x16 picture. `color` gives red, green and blue for a place, or nothing for a hole. */
-function png(color) {
-	const rows = Buffer.concat([...Array(16).keys()].map((y) => Buffer.from([0, ...[...Array(16).keys()].flatMap((x) => (color(x, y) ? [...color(x, y), 255] : [0, 0, 0, 0]))])));
+/** A square picture. `color` gives red, green and blue for a place, or nothing for a hole. */
+function png(color, size = 16) {
+	const rows = Buffer.concat([...Array(size).keys()].map((y) => Buffer.from([0, ...[...Array(size).keys()].flatMap((x) => (color(x, y) ? [...color(x, y), 255] : [0, 0, 0, 0]))])));
 	const chunk = (type, data) => {
 		const body = Buffer.concat([Buffer.from(type), data]);
-		const size = Buffer.alloc(4), sum = Buffer.alloc(4);
-		size.writeUInt32BE(data.length);
+		const length = Buffer.alloc(4), sum = Buffer.alloc(4);
+		length.writeUInt32BE(data.length);
 		sum.writeUInt32BE(zlib.crc32(body));
-		return Buffer.concat([size, body, sum]);
+		return Buffer.concat([length, body, sum]);
 	};
-	const head = Buffer.from([0, 0, 0, 16, 0, 0, 0, 16, 8, 6, 0, 0, 0]);
+	const head = Buffer.from([0, 0, 0, size, 0, 0, 0, size, 8, 6, 0, 0, 0]);
 	return Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n", "latin1"), chunk("IHDR", head), chunk("IDAT", zlib.deflateSync(rows)), chunk("IEND", Buffer.alloc(0))]);
 }
 
 const edge = (x, y) => x === 0 || y === 0 || x === 15 || y === 15;
-const texture = (name, color) => write(`assets/frosttest/textures/${name}.png`, png(color));
+const texture = (name, color, size) => write(`assets/frosttest/textures/${name}.png`, png(color, size));
 texture("block/ice_lamp", (x, y) => (edge(x, y) ? [60, 90, 130] : Math.hypot(x - 7.5, y - 7.5) < 5 ? [240, 250, 255] : [140, 200, 240]));
 texture("block/ice_pillar", (x) => (x % 4 === 0 ? [70, 120, 170] : [150, 205, 235]));
 texture("block/ice_pillar_top", (x, y) => (edge(x, y) ? [70, 120, 170] : [205, 235, 250]));
 texture("item/shard", (x, y) => (Math.abs(x + y - 15) < 4 && Math.abs(x - y) < 9 ? [170, 225, 250] : null));
+
+texture("entity/ice_cow", (x, y) => (y % 8 < 4 ? [40, 110, 200] : [215, 240, 255]), 64);
+
+texture("block/slush_still", (x, y) => ((x * 7 + y * 3) % 11 < 3 ? [250, 170, 210] : [220, 90, 160]));
+texture("block/slush_flow", (x, y) => (x % 8 < 2 ? [250, 170, 210] : [200, 70, 140]), 32);
 
 const model = (name) => ({ model: `frosttest:block/${name}` });
 write("assets/frosttest/blockstates/ice_lamp.json", { variants: { "": model("ice_lamp") } });
@@ -44,6 +49,8 @@ write("assets/frosttest/blockstates/ice_pillar.json", {
 write("assets/frosttest/blockstates/ice_slab.json", {
 	variants: { "type=bottom": model("ice_slab"), "type=top": model("ice_slab_top"), "type=double": model("ice_lamp") },
 });
+write("assets/frosttest/blockstates/slush.json", { variants: { "": model("slush") } });
+write("assets/frosttest/models/block/slush.json", { textures: { particle: "frosttest:block/slush_still" } });
 write("assets/frosttest/models/block/ice_lamp.json", { parent: "minecraft:block/cube_all", textures: { all: "frosttest:block/ice_lamp" } });
 write("assets/frosttest/models/block/ice_pillar.json", {
 	parent: "minecraft:block/cube_column",
@@ -63,7 +70,9 @@ write("assets/frosttest/lang/en_us.json", {
 	"block.frosttest.ice_lamp": "Ice Lamp",
 	"block.frosttest.ice_pillar": "Ice Pillar",
 	"block.frosttest.ice_slab": "Ice Slab",
+	"block.frosttest.slush": "Slush",
 	"item.frosttest.shard": "Ice Shard",
+	"entity.frosttest.ice_cow": "Ice Cow",
 	"itemGroup.frosttest": "Frost Test",
 });
 write("fabric.mod.json", {
@@ -71,9 +80,9 @@ write("fabric.mod.json", {
 	id: "frosttest",
 	version: "1.0.0",
 	name: "Frost test content",
-	description: "Frost's own test mod: three blocks, an item, a line on the screen and a page.",
+	description: "Frost's own test mod: three blocks, a fluid, an item, a creature, a line on the screen and a page.",
 	entrypoints: { main: ["dev.frostclient.testcontent.ContentMod"], client: ["dev.frostclient.testcontent.ContentClient"] },
-	depends: { "fabric-api": "*", minecraft: "26.4.1" },
+	depends: { "fabric-api": "*", minecraft: "*" },
 });
 const jars = libraries.split(path.delimiter).flatMap((l) => fs.readdirSync(l, { recursive: true }).filter((f) => f.endsWith(".jar")).map((f) => path.join(l, f)));
 const tool = (name, args) => execFileSync(path.join(jdk, "bin", name), args, { stdio: "inherit" });

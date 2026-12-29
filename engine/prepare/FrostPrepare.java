@@ -80,6 +80,30 @@ public final class FrostPrepare {
 	private FrostPrepare() {
 	}
 
+	/** The files of these jars, and of the ones within them, as `modFiles` wants them. */
+	public static List<Path> jars(List<String> jars) throws IOException {
+		List<Path> roots = new java.util.ArrayList<>();
+		for (String jar : jars) {
+			open(Path.of(jar), roots);
+		}
+		return roots;
+	}
+
+	private static void open(Path jar, List<Path> roots) throws IOException {
+		// Stays open until the program ends.
+		Path root = java.nio.file.FileSystems.newFileSystem(jar).getPath("/");
+		roots.add(root);
+		// NeoForge and Forge keep them there.
+		Path within = root.resolve("META-INF/jarjar");
+		if (Files.isDirectory(within)) {
+			try (var files = Files.list(within)) {
+				for (Path file : files.filter(f -> f.toString().endsWith(".jar")).toList()) {
+					open(file, roots);
+				}
+			}
+		}
+	}
+
 	public static void main(String[] args) throws IOException {
 		Path out = Files.createDirectories(Path.of(args[0]));
 		SharedConstants.tryDetectVersion();

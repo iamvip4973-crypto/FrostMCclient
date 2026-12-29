@@ -1,6 +1,6 @@
 //! Starting Minecraft and watching it until it ends.
 //!
-//! Frost has no accounts yet, so every start is in offline mode (see [`player`]).
+//! Who plays is decided before, by `account` (see [`player`]).
 
 pub mod command;
 mod crash;
@@ -8,7 +8,7 @@ pub mod output;
 pub mod player;
 mod window;
 
-use std::io::{BufRead, BufReader, Read};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -21,6 +21,7 @@ use serde::Serialize;
 use crate::db::now_millis;
 use crate::error::{AppError, IoContext, Result};
 use output::{Level, Line, Log, Reader};
+use player::Player;
 
 const TICK: Duration = Duration::from_millis(200);
 /// How long to wait for the last output after the game ended. A program that the game left
@@ -68,6 +69,8 @@ struct Game {
     directory: PathBuf,
     started: SystemTime,
     kill: AtomicBool,
+    /// The player's token. Old versions of Minecraft print it.
+    secret: Option<String>,
     status: Mutex<Status>,
     log: Mutex<Log>,
 }
@@ -136,12 +139,26 @@ impl Manager {
         &self,
         instance_id: &str,
         name: &str,
-        player: &str,
+        player: &Player,
         directory: &Path,
         mut command: Command,
     ) -> Result<()> {
+        let line = command
+            .get_args()
+            .any(|argument| argument == command::ACCOUNT)
+            .then(|| {
+                let Player { name, id, token } = player;
+                format!(
+                    "{}\n",
+                    serde_json::json!({ "name": name, "id": id, "token": token })
+                )
+            });
         command
-            .stdin(Stdio::null())
+            .stdin(if line.is_some() {
+                Stdio::piped()
+            } else {
+                Stdio::null()
+            })
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         #[cfg(windows)]
@@ -162,16 +179,21 @@ impl Manager {
                 return Err(AppError::Busy(format!("{name} is already running.")));
             }
             let started = SystemTime::now();
-            let child = command.spawn().context("Could not start the game")?;
+            let mut child = command.spawn().context("Could not start the game")?;
+            if let (Some(line), Some(mut input)) = (line, child.stdin.take()) {
+                // If it has ended already, watching it says why.
+                let _ = input.write_all(line.as_bytes());
+            }
             let game = Arc::new(Game {
                 pid: child.id(),
                 directory: directory.to_owned(),
                 started,
                 kill: AtomicBool::new(false),
+                secret: player.token.clone(),
                 status: Mutex::new(Status {
                     instance_id: instance_id.to_owned(),
                     name: name.to_owned(),
-                    player: player.to_owned(),
+                    player: player.name.clone(),
                     state: State::Starting,
                     started_at: now_millis(),
                     ended_at: None,
@@ -298,7 +320,10 @@ fn read(game: Arc<Game>, stream: impl Read + Send + 'static, level: Level, done:
             if matches!(line.read_until(b'\n', &mut bytes), Ok(0) | Err(_)) {
                 break;
             }
-            if let Some(entry) = reader.feed(&String::from_utf8_lossy(&bytes)) {
+            if let Some(mut entry) = reader.feed(&String::from_utf8_lossy(&bytes)) {
+                if let Some(secret) = &game.secret {
+                    entry.text = entry.text.replace(secret, "[hidden]");
+                }
                 lock(&game.log).push(entry);
             }
         }
@@ -334,8 +359,12 @@ mod tests {
             let mut command = Command::new("cmd.exe");
             command.raw_arg(format!("/D /C {script}"));
             command.current_dir(self.dir.path());
+            let player = Player {
+                token: Some("secret-token".to_owned()),
+                ..Player::for_tests()
+            };
             self.manager
-                .start("id", "Test", "Frosty", self.dir.path(), command)
+                .start("id", "Test", &player, self.dir.path(), command)
         }
 
         fn end(&self) -> Status {
@@ -349,16 +378,40 @@ mod tests {
     }
 
     #[test]
+    fn frost_native_hears_who_plays_and_the_log_hides_the_token() {
+        let setup = Setup::new();
+        let mut command = Command::new("cmd.exe");
+        // Prints its input. The rest is only a remark for cmd.exe.
+        command.args(["/D", "/C", "more", "&rem", command::ACCOUNT]);
+        let player = Player {
+            token: Some("secret-token".to_owned()),
+            ..Player::for_tests()
+        };
+        setup
+            .manager
+            .start("id", "Test", &player, setup.dir.path(), command)
+            .unwrap();
+        setup.end();
+        let lines = setup.manager.log("id", 0);
+        let heard = lines.iter().find(|line| line.entry.text.starts_with('{'));
+        let heard: serde_json::Value = serde_json::from_str(&heard.unwrap().entry.text).unwrap();
+        assert_eq!(
+            heard,
+            serde_json::json!({"name": "Frosty", "id": player.id, "token": "[hidden]"})
+        );
+    }
+
+    #[test]
     fn a_normal_end_is_not_a_crash() {
         let setup = Setup::new();
-        setup.start("echo one& echo two 1>&2").unwrap();
+        setup.start("echo one& echo two secret-token 1>&2").unwrap();
         let status = setup.end();
         assert_eq!(status.state, State::Closed);
         assert_eq!((status.exit_code, status.reason), (Some(0), None));
         let mut lines = setup.manager.log("id", 0);
         lines.sort_by(|a, b| a.entry.text.cmp(&b.entry.text));
         assert_eq!(lines[0].entry.text, "one");
-        assert_eq!(lines[1].entry.text, "two");
+        assert_eq!(lines[1].entry.text, "two [hidden]");
         assert_eq!(lines[1].entry.level, Level::Warn);
         // The place is free again, with a new log.
         setup.start("exit 0").unwrap();
@@ -404,9 +457,10 @@ mod tests {
     fn a_missing_program_is_an_error() {
         let setup = Setup::new();
         let command = Command::new("C:\\nothing\\javaw.exe");
+        let player = Player::for_tests();
         let result = setup
             .manager
-            .start("id", "Test", "Frosty", setup.dir.path(), command);
+            .start("id", "Test", &player, setup.dir.path(), command);
         assert!(matches!(result, Err(AppError::Io { .. })));
         assert!(setup.manager.list().is_empty());
     }

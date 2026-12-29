@@ -8,5 +8,14 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+aes = "0.9.4"
+cfb8 = "0.9.1"
 flate2 = "1.1"
+hkdf = "0.13.0"
+hmac = "0.13.0"
+getrandom = { version = "0.4.4", features = ["sys_rng"] }
+rsa = { version = "0.10.0", features = ["pkcs1v15"] }
+sha1 = "0.11.0"
+sha2 = "0.11.3"
+x25519-dalek = { version = "3.0.0", features = ["getrandom"] }
 frost-world = { path = "../world" }

@@ -105,13 +105,17 @@ fn java_in(folder: &Path, kind: &str) -> Option<PathBuf> {
     all.find_map(|p| Some(p.join(program)).filter(|p| p.is_file()))
 }
 
-/// The newest Fabric Loader and what it needs. None if something of it is missing.
+/// The newest Fabric Loader that has everything it needs, with that.
 fn fabric(libraries: &Path) -> Option<Vec<PathBuf>> {
     let own = libraries.join("net/fabricmc/fabric-loader");
     let versions = std::fs::read_dir(&own).ok()?.flatten().filter_map(|e| e.file_name().into_string().ok());
     let numbers = |v: &String| v.split('.').map(|n| n.parse().unwrap_or(0)).collect::<Vec<u32>>();
-    let version = versions.max_by_key(numbers)?;
-    let loader = own.join(&version).join(format!("fabric-loader-{version}.jar"));
+    let mut versions: Vec<_> = versions.collect();
+    versions.sort_by_key(|v| std::cmp::Reverse(numbers(v)));
+    versions.iter().find_map(|v| complete(libraries, own.join(v).join(format!("fabric-loader-{v}.jar"))))
+}
+
+fn complete(libraries: &Path, loader: PathBuf) -> Option<Vec<PathBuf>> {
     let mut archive = zip::ZipArchive::new(std::fs::File::open(&loader).ok()?).ok()?;
     let about: Value = serde_json::from_reader(archive.by_name("fabric-installer.json").ok()?).ok()?;
     let needed = ["common", "client"].iter().flat_map(|side| about["libraries"][side].as_array().into_iter().flatten());
@@ -167,6 +171,11 @@ mod tests {
         let home = read(&folder, USUAL, &[]).unwrap();
         assert_eq!(home.tools.loaders, [], "a library is missing");
         let needed = write("libraries/x/y/z/1/z-1.jar", b"");
+        let mut newer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        newer.start_file("fabric-installer.json", zip::write::SimpleFileOptions::default()).unwrap();
+        newer.write_all(br#"{"libraries": {"common": [{"name": "x.y:z:2"}], "client": []}}"#).unwrap();
+        let newer = newer.finish().unwrap().into_inner();
+        write("libraries/net/fabricmc/fabric-loader/0.21.0/fabric-loader-0.21.0.jar", &newer);
         let libraries = folder.join("libraries");
         let jars = vec![jar.clone(), libraries.join("a.jar"), libraries.join("c.jar")];
         let tools = Tools { java, jars, loaders: vec![Start::fabric(vec![loader, needed])], memory: 2048 };

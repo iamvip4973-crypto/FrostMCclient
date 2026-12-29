@@ -348,6 +348,8 @@ pub enum Event {
         pos: [i32; 3],
         front: bool,
     },
+    /// For [`crate::Commands::read`].
+    Commands(Vec<u8>),
     /// Answer to [`crate::send::suggest`]: what fits from `start` for `length` letters.
     Suggestions {
         id: i32,
@@ -556,6 +558,7 @@ pub(crate) fn read(id: i32, r: &mut Reader, spawn: &Spawn, dimensions: &[(String
             })?;
             Event::Suggestions { id, start, length, texts }
         }
+        17 => Event::Commands(std::mem::take(&mut r.data).to_vec()),
         43 => Event::MountOpened { id: r.var()?, columns: r.var()?, entity: r.i32()? },
         59 => Event::VehicleMoved { position: r.vec3()?, look: [r.f32()?, r.f32()?] },
         45 => {
@@ -656,21 +659,7 @@ pub(crate) fn read(id: i32, r: &mut Reader, spawn: &Spawn, dimensions: &[(String
         26 => Event::Entity(r.var()?, Change::Hurt { yaw: 0.0 }),
         44 => Event::Entity(r.var()?, Change::Hurt { yaw: r.f32()? }),
         48 => Event::LevelEvent { kind: r.i32()?, pos: r.block_pos()?, data: r.i32()? },
-        49 if before(V26_3) => {
-            r.take(2)?;
-            let position = r.vec3()?;
-            let spread = [r.f32()?, r.f32()?, r.f32()?];
-            let (speed, count) = ([r.f32()?; 3], r.i32()?);
-            let (kind, details) = item::particle(r)?;
-            Event::Particles { kind, details, position, spread, speed, count }
-        }
-        49 => {
-            let (kind, details) = item::particle(r)?;
-            r.take(2)?;
-            let position = r.vec3()?;
-            let spread = [r.f32()?, r.f32()?, r.f32()?];
-            Event::Particles { kind, details, position, spread, speed: [r.f32()?, r.f32()?, r.f32()?], count: r.var()? }
-        }
+        49 => particles(r)?,
         55 | 56 if before(V26_3) => {
             let (entity, by) = (r.var()?, small(r)?);
             let look = if id == 56 { Some(look(r)?) } else { None };
@@ -764,16 +753,7 @@ pub(crate) fn read(id: i32, r: &mut Reader, spawn: &Spawn, dimensions: &[(String
         115 => Event::Subtitle(r.nbt()?),
         117 => Event::Title(r.nbt()?),
         118 => Event::TitleTimes([r.i32()?, r.i32()?, r.i32()?]),
-        119 | 120 => {
-            let (id_, name) = item::sound(r)?;
-            let source = r.var()? as u8;
-            let at = if id == 119 {
-                SoundPlace::Entity(r.var()?)
-            } else {
-                SoundPlace::At([r.i32()?, r.i32()?, r.i32()?].map(|v| f64::from(v) / 8.0))
-            };
-            Event::Sound { id: id_, name, source, at, volume: r.f32()?, pitch: r.f32()?, seed: r.i64()? }
-        }
+        119 | 120 => sound(r, id == 119)?,
         122 => {
             let flags = r.u8()?;
             let source = if flags & 1 != 0 { Some(r.var()? as u8) } else { None };
@@ -927,6 +907,38 @@ pub(crate) fn read(id: i32, r: &mut Reader, spawn: &Spawn, dimensions: &[(String
         125 => Event::Chat { text: r.nbt()?, overlay: r.bool()? },
         _ => return Ok(None),
     }))
+}
+
+fn particles(r: &mut Reader) -> Result<Event> {
+    if before(V26_3) {
+        r.take(2)?;
+        let position = r.vec3()?;
+        let spread = [r.f32()?, r.f32()?, r.f32()?];
+        let (speed, count) = ([r.f32()?; 3], r.i32()?);
+        let (kind, details) = item::particle(r)?;
+        return Ok(Event::Particles { kind, details, position, spread, speed, count });
+    }
+    let (kind, details) = item::particle(r)?;
+    r.take(2)?;
+    let position = r.vec3()?;
+    let spread = [r.f32()?, r.f32()?, r.f32()?];
+    Ok(Event::Particles { kind, details, position, spread, speed: [r.f32()?, r.f32()?, r.f32()?], count: r.var()? })
+}
+
+fn sound(r: &mut Reader, goes_along: bool) -> Result<Event> {
+    let (id, name) = item::sound(r)?;
+    let source = r.var()? as u8;
+    let at = if goes_along {
+        SoundPlace::Entity(r.var()?)
+    } else {
+        SoundPlace::At([r.i32()?, r.i32()?, r.i32()?].map(|v| f64::from(v) / 8.0))
+    };
+    Ok(Event::Sound { id, name, source, at, volume: r.f32()?, pitch: r.f32()?, seed: r.i64()? })
+}
+
+/// A sound or particles in the server's form, which Minecraft's client next to Frost uses as well.
+pub fn effect(r: &mut Reader) -> Result<Event> {
+    if r.bool()? { sound(r, false) } else { particles(r) }
 }
 
 pub(crate) fn transfer(r: &mut Reader) -> Result<Event> {

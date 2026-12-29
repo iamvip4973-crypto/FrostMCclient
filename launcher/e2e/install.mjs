@@ -153,7 +153,7 @@ try {
 		await open(page, 'Home');
 		await sleep(4_200);
 		await shot(page, '10-home-installed');
-		assert.ok(await page.getByRole('button', { name: /^Play.*Offline mode/ }).isEnabled());
+		assert.ok(await page.getByRole('button', { name: /^Play.*Sign in first/ }).isEnabled());
 	});
 
 	await step('every file matches the official hashes', async () => {

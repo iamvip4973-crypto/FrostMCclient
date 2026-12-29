@@ -17,6 +17,8 @@ use crate::worlds::{self, Tools};
 
 /// Frost's own place for loaders. It is laid out like the folder of a launcher, which the installers want.
 const FOLDER: &str = "loaders";
+/// Tells NeoForge where it is.
+const LIBRARIES: &str = "-DlibraryDirectory=";
 const MOST: u64 = 64 << 20;
 
 /// How a loader is started.
@@ -31,6 +33,53 @@ pub struct Start {
 }
 
 impl Start {
+    /// The same for the server of a world. The installation for a player has all that this needs, only under another name.
+    /// `folder` is Frost's own.
+    pub fn for_worlds(mut self, folder: &Path) -> std::io::Result<Self> {
+        self.game.iter_mut().filter(|a| *a == "forge_client").for_each(|a| *a = "forge_server".into());
+        if self.loader != Loader::NeoForge {
+            return Ok(self);
+        }
+        self.main = "net.neoforged.fml.startup.Server".into();
+        let missing = || std::io::Error::other("NeoForge is not installed as Frost knows it");
+        let own = std::path::absolute(folder.join(FOLDER).join("server-libraries"))?;
+        for (from, to, end) in
+            [("neoforge", "neoforge", "-universal"), ("minecraft-client-patched", "minecraft-server-patched", "")]
+        {
+            let from = self.neoforge(None, from, end).ok_or_else(missing)?;
+            let to = self.neoforge(Some(&own), to, end).ok_or_else(missing)?;
+            // A server that runs holds it open. Its name has the version.
+            if !to.exists() {
+                std::fs::create_dir_all(to.parent().unwrap_or(&own))?;
+                link(&from, &to)?;
+            }
+        }
+        let place = self.jvm.iter_mut().find(|a| a.starts_with(LIBRARIES)).ok_or_else(missing)?;
+        *place = format!("{LIBRARIES}{}", own.display());
+        Ok(self)
+    }
+
+    /// A jar of NeoForge's version in this folder of libraries, or in the one that it is told to use.
+    fn neoforge(&self, libraries: Option<&Path>, name: &str, end: &str) -> Option<PathBuf> {
+        let own = self.jvm.iter().find_map(|a| a.strip_prefix(LIBRARIES)).map(Path::new);
+        let at = self.game.iter().position(|a| a == "--fml.neoForgeVersion")?;
+        let version = self.game.get(at + 1)?;
+        let folder = libraries.or(own)?.join("net/neoforged").join(name).join(version);
+        Some(folder.join(format!("{name}-{version}{end}.jar")))
+    }
+
+    /// Where the loader has its own data for the game, if it is one that has some.
+    pub fn data(&self) -> Option<PathBuf> {
+        let is_data = |j: &&PathBuf| j.to_string_lossy().ends_with("-universal.jar");
+        self.neoforge(None, "neoforge", "-universal").or_else(|| self.jars.iter().find(is_data).cloned())
+    }
+
+    /// What its client adds to the name of a server, so that a server with the same loader knows it. Seen in what Forge's
+    /// own client sends.
+    pub fn mark(loader: Loader) -> &'static str {
+        if loader == Loader::Forge { "?FORGE=0" } else { "" }
+    }
+
     pub fn fabric(jars: Vec<PathBuf>) -> Self {
         let main = "net.fabricmc.loader.impl.launch.knot.KnotClient".into();
         Self { loader: Loader::Fabric, main, jvm: Vec::new(), game: Vec::new(), jars }

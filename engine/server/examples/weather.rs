@@ -40,6 +40,8 @@ fn main() {
         transferred: false,
         cookies: Default::default(),
         own: true,
+        guided: None,
+        account: None,
     })
     .unwrap();
     let say = |text: &str| connection.send(&send::command(text));

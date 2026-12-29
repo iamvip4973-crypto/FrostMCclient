@@ -434,12 +434,13 @@ install/mod.rs       Installer: resolve -> Java -> mods -> file list -> scan -> 
 - Every name from a downloaded list passes `paths.rs`: no `..`, drives, device names or
   links that lead out of the folder. Nothing that was downloaded is ever run.
 
-**Playing (Milestone 3C, ADR-0022 and 0023).**
+**Playing (ADR-0023 and 0062).**
 
 ```
 commands.rs play()      installed? nothing else working on it? -> prepare -> start
 launch/command.rs       recipe + version file + files on disk -> program, arguments, folder
-launch/player.rs        name rules and the offline id
+account.rs              who plays: sign-in, ownership, the encrypted account file
+launch/player.rs        the player that a game gets
 launch/mod.rs           one Game per instance: process, state, log; "games" events on changes
   ├── output.rs         the game's XML or plain output -> lines with time, level and thread
   ├── crash.rs          crash reports, Java's own crash files, known problems
@@ -460,8 +461,7 @@ focus and motion is not reduced (Windows setting or Frost's own).
 `BannerArt` and `FrostScene` put the result on a canvas through `art/motion.ts`, which keeps
 the pictures of the loop and shows eight a second while the launcher is in use (ADR-0043). `lib/banner.ts` decides which banner an instance wears (ADR-0018).
 
-**Connecting later milestones.** Sign-in and Modrinth search do not exist. An account would
-replace the player name, id, token and user type in `command::prepare`. `content::Project` defines what the mod pages will show.
+**Connecting later milestones.** `content::Project` defines what the mod pages will show.
 
 | Test layer | Where | Runs |
 |---|---|---|

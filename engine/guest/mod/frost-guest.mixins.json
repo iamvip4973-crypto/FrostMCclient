@@ -2,7 +2,7 @@
 	"required": true,
 	"package": "dev.frostclient.guest.mixin",
 	"compatibilityLevel": "JAVA_21",
-	"client": ["BarsMixin", "DeathScreenMixin", "ExperienceLevelMixin", "FramerateMixin", "GameRendererMixin", "GuiMixin", "HudMixin", "LevelExtractorMixin", "LevelLoadTrackerMixin", "LevelRendererMixin", "LocalPlayerMixin",
+	"client": ["BarsMixin", "BlockEntityTickMixin", "ClientLevelMixin", "DeathScreenMixin", "ExperienceLevelMixin", "FramerateMixin", "GameRendererMixin", "GuiMixin", "HudMixin", "LevelExtractorMixin", "LevelLoadTrackerMixin", "LevelRendererMixin", "LocalPlayerMixin",
 		"MinecraftMixin", "MouseHandlerMixin", "PlayerTabOverlayMixin", "SpectatorGuiMixin", "ToastManagerMixin", "WindowMixin"],
 	"injectors": { "defaultRequire": 1 }
 }

@@ -190,7 +190,7 @@ function News() {
 			</p>
 			<h3>In this version</h3>
 			<ul className="changes">
-				<li>Play installed instances in offline mode, under a name you choose.</li>
+				<li>Sign in with Microsoft. After that you can also play offline.</li>
 				<li>Stop the game from here. It saves your world first.</li>
 				<li>Read the game log while you play. After a crash, Frost shows the reason it found.</li>
 				<li>Install Minecraft from Mojang's servers, with Fabric and the Frost modules if you like.</li>

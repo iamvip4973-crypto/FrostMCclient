@@ -75,22 +75,46 @@ try {
 		}
 	});
 
-	await step('the account control explains offline mode and takes a valid name', async () => {
-		await page.getByRole('button', { name: 'Offline mode' }).click();
-		await page.getByRole('heading', { name: 'Offline mode' }).waitFor();
+	await step('without an account there is nothing but the sign-in', async () => {
+		assert.deepEqual((await invoke(page, 'account_get')).value, { name: null });
+		await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+		await page.getByRole('heading', { name: 'Sign in with Microsoft' }).waitFor();
 		await shot(page, '22-account');
-		await page.getByRole('button', { name: 'Choose a name…' }).click();
-		const name = page.getByRole('textbox', { name: 'Player name' });
-		await page.getByRole('button', { name: 'Save', exact: true }).click();
-		await page.getByRole('alert').getByText('Choose a name first.').waitFor();
-		await name.fill('not a name');
-		await page.getByRole('button', { name: 'Save', exact: true }).click();
-		await page.getByRole('alert').getByText('Use 3 to 16 letters').waitFor();
-		await shot(page, '23-player');
-		await name.fill('Frosty_1');
-		await page.getByRole('button', { name: 'Save', exact: true }).click();
-		await page.getByRole('button', { name: 'Frosty_1' }).waitFor();
-		assert.equal((await invoke(page, 'settings_get')).value.player_name, 'Frosty_1');
+		await page.getByRole('button', { name: 'Cancel' }).click();
+	});
+
+	await step('signing in shows the code, the player and offline play', async () => {
+		// Stand-ins for the backend: a real sign-in needs a person with an account.
+		await page.evaluate(() => {
+			const real = window.fetch;
+			const typed = new Promise((resolve) => (window.typed = resolve));
+			const answers = {
+				account_begin: () => ({ code: 'ABCD1234', page: 'https://www.microsoft.com/link' }),
+				account_finish: () => typed.then(() => ({ name: 'Snowy_2' })),
+				account_get: () => ({ name: 'Snowy_2' }),
+				account_sign_out: () => ({ name: null }),
+			};
+			window.fetch = async (...request) => {
+				const answer = answers[String(request[0]).split('ipc.localhost/')[1]];
+				if (!answer) return real(...request);
+				const headers = { 'Content-Type': 'application/json', 'Tauri-Response': 'ok' };
+				return new Response(JSON.stringify(await answer()), { headers });
+			};
+			window.standIn = () => (window.fetch = real);
+		});
+		await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+		await page.getByRole('button', { name: 'Get a code' }).click();
+		await page.getByText('ABCD1234').waitFor();
+		await shot(page, '27-sign-in');
+		await page.evaluate(() => window.typed());
+		await page.getByRole('button', { name: 'Snowy_2' }).click();
+		await page.getByRole('switch', { name: 'Play offline' }).click();
+		await until('the choice', async () => (await invoke(page, 'settings_get')).value.play_offline);
+		await shot(page, '28-signed-in');
+		await page.getByRole('switch', { name: 'Play offline' }).click();
+		await page.getByRole('button', { name: 'Sign out' }).click();
+		await page.getByRole('button', { name: 'Sign in', exact: true }).waitFor();
+		await page.evaluate(() => window.standIn());
 	});
 
 	await step('an empty name is refused with a message at the field', async () => {
@@ -226,8 +250,8 @@ try {
 		await shot(page, '06-play');
 		const { value } = await invoke(page, 'instances_list');
 		const refused = await invoke(page, 'game_start', { id: value.active_id });
-		assert.equal(refused.error.code, 'launch');
-		assert.match(refused.error.message, /has to be installed/);
+		assert.equal(refused.error.code, 'sign_in');
+		assert.match(refused.error.message, /Sign in with Microsoft first/);
 		await page.getByLabel('Instance', { exact: true }).selectOption({ label: 'Survival' });
 		await page.getByRole('heading', { level: 1, name: 'Survival' }).waitFor();
 	});

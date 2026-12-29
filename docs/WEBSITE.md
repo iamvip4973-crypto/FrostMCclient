@@ -1,7 +1,7 @@
 # Website
 
 The marketing site of Frost Client, in `website/`: a home page (`index.html`) and the benchmark report (`benchmarks.html`). Static files, no server, no
-tracking, nothing loaded from other hosts. Decision: ADR-0059.
+tracking, nothing loaded from other hosts. Decision: ADR-0066.
 
 | Task | Command, in `website/` |
 |---|---|
@@ -34,4 +34,4 @@ The test covers the averages, the winners and the counts of long frames, not eve
 - Say where Frost loses, next to where it wins. No claim about a client that was not measured (Lunar, Badlion).
 - No download, licence, date, user number or quote that does not exist.
 - When something in `docs/native/FEATURES.md` changes state, change "What works today" and the roadmap.
-- The page is the link in the form for Mojang's review (2026-12-28). Starting without an account is not shown as a feature; that sign-in is missing is said openly.
+- The page is the link in the form for Mojang's review (2026-12-28). It says that a game needs an account that owns Minecraft, that offline play comes only after that check, and that Mojang has not approved Frost yet (ADR-0064).

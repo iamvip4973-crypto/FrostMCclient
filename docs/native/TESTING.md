@@ -7,7 +7,7 @@ Results so far: `docs/PROGRESS.md`. Please doubt them. Report what you ran, wher
 
 - Windows 10 or 11, x64, a graphics card with Vulkan, Direct3D 12 or OpenGL. 8 GB of memory, 16 GB for mods of several loaders.
 - Minecraft: Java Edition 26.4.1, started once in the official launcher, or installed by Frost's launcher.
-- Frost has no sign-in. It plays own worlds and servers with `online-mode=false`. Use a server of your own, never somebody else's.
+- To play, start Frost Native from the Frost Launcher, signed in with an account that owns Minecraft. This waits for Mojang's approval of the app. Without it, `--script` works (below). The connection to a server of your own with `online-mode=true` can be tried with `engine/tools/accounts.mjs`. Use a server of your own, never somebody else's.
 - Never press "I agree" on Minecraft's licence for somebody else.
 
 ## Build

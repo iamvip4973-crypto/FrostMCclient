@@ -1,32 +1,39 @@
-// Everything around a running game: starting, stopping, its log, and the offline player.
+// Everything around a running game: starting, stopping, its log, and who plays.
 import { Copy, Download, FolderOpen, Play as PlayIcon, ScrollText, Square, Wrench } from 'lucide-react';
-import { type FormEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { api, type AppError, type Game, type Instance, type LogLine, toAppError } from '../api';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+	api,
+	type Game,
+	type Instance,
+	type LogLine,
+	type SignInCode,
+	toAppError,
+} from '../api';
 import { navigate } from '../lib/router';
 import { gameLine, installStep, isPlaying, loaderLabel, logText } from '../lib/rules';
 import {
 	app,
 	attempt,
-	choosePlayer,
 	dialogs,
 	play,
 	saveSettings,
+	showAccount,
 	showLog,
 	showToast,
 	startInstall,
 	useGame,
 	useTask,
 } from '../state';
-import { Button, Dialog, Field, Segments } from '../ui/controls';
+import { Button, Dialog, Field, Segments, Switch } from '../ui/controls';
 import { percent } from '../ui/install';
 
 /** The dialogs about playing. They open from several pages, so they live beside them. */
 export function PlayDialogs() {
-	const player = dialogs.use((state) => state.player);
+	const account = dialogs.use((state) => state.account);
 	const log = dialogs.use((state) => state.log);
 	return (
 		<>
-			{player && <PlayerDialog playNext={player.playNext} />}
+			{account && <AccountDialog playNext={account.playNext} />}
 			{log && <LogDialog instanceId={log} />}
 		</>
 	);
@@ -37,6 +44,7 @@ export function MainAction({ instance }: { instance: Instance }) {
 	const task = useTask(instance.id);
 	const game = useGame(instance.id);
 	const { busy, start } = useStart(instance);
+	const mode = useMode();
 	const canForce = useCanForce(game);
 	if (game && isPlaying(game)) {
 		const stopping = game.state === 'stopping';
@@ -92,10 +100,18 @@ export function MainAction({ instance }: { instance: Instance }) {
 			<PlayIcon />
 			<span>
 				<strong>{busy ? 'Starting' : 'Play'}</strong>
-				<small>{installed ? 'Offline mode' : `No ${loaderLabel(instance.loader)} support yet`}</small>
+				<small>{installed ? mode : `No ${loaderLabel(instance.loader)} support yet`}</small>
 			</span>
 		</button>
 	);
+}
+
+/** What pressing Play does, in a few words. */
+function useMode(): string {
+	const account = app.use((state) => state.account);
+	const offline = app.use((state) => state.settings.play_offline);
+	if (account.name === null) return 'Sign in first';
+	return offline ? `Offline as ${account.name}` : `As ${account.name}`;
 }
 
 function useStart(instance: Instance) {
@@ -146,6 +162,7 @@ export function GameNote({ instance }: { instance: Instance }) {
 export function PlayButtons({ instance }: { instance: Instance }) {
 	const game = useGame(instance.id);
 	const { busy, start } = useStart(instance);
+	const offline = useMode().startsWith('Offline');
 	const canForce = useCanForce(game);
 	const stopping = game?.state === 'stopping';
 	return (
@@ -162,7 +179,7 @@ export function PlayButtons({ instance }: { instance: Instance }) {
 				instance.install_state === 'installed' && (
 					<Button look="primary" disabled={busy} onClick={start}>
 						<PlayIcon />
-						{busy ? 'Starting' : 'Play offline'}
+						{busy ? 'Starting' : offline ? 'Play offline' : 'Play'}
 					</Button>
 				)
 			)}
@@ -171,73 +188,122 @@ export function PlayButtons({ instance }: { instance: Instance }) {
 	);
 }
 
-export function OfflineNote() {
+function AccountDialog({ playNext }: { playNext: string | null }) {
+	const name = app.use((state) => state.account.name);
+	return name === null ? <SignIn playNext={playNext} /> : <SignedIn name={name} />;
+}
+
+function SignedIn({ name }: { name: string }) {
+	const offline = app.use((state) => state.settings.play_offline);
+	const close = () => showAccount(false);
+	const signOut = () =>
+		attempt(async () => {
+			app.set({ account: await api.signOut() });
+			close();
+		});
 	return (
-		<>
-			<p>
-				Signing in with Microsoft isn't available yet, so Minecraft starts without an account.
-				Singleplayer works. Realms and servers that check accounts, which most public ones do, will
-				refuse you, and your own skin isn't shown.
-			</p>
-			<p>Offline mode doesn't replace the game: you still need to own Minecraft: Java Edition.</p>
-		</>
+		<Dialog narrow title={name} onClose={close}>
+			<div className="dialog-body">
+				<p>Signed in with Microsoft. This account owns Minecraft: Java Edition.</p>
+				<Field
+					label="Play offline"
+					help="Starts without internet. Singleplayer works, servers that check accounts don't."
+				>
+					{({ id }) => (
+						<Switch
+							id={id}
+							checked={offline}
+							onChange={(play_offline) => void attempt(() => saveSettings({ play_offline }))}
+						/>
+					)}
+				</Field>
+			</div>
+			<footer>
+				<Button onClick={() => void signOut()}>Sign out</Button>
+				<Button look="primary" onClick={close}>
+					Done
+				</Button>
+			</footer>
+		</Dialog>
 	);
 }
 
-function PlayerDialog({ playNext }: { playNext: string | null }) {
-	const saved = app.use((state) => state.settings.player_name);
-	const [name, setName] = useState(saved);
-	const [error, setError] = useState<AppError | null>(null);
-	const close = () => choosePlayer(false);
+function SignIn({ playNext }: { playNext: string | null }) {
+	const [code, setCode] = useState<SignInCode | null>(null);
+	const [busy, setBusy] = useState(false);
+	const [error, setError] = useState<string | null>(null);
+	const closed = useRef(false);
+	const close = () => {
+		closed.current = true;
+		void api.cancelSignIn();
+		showAccount(false);
+	};
 
-	const submit = async (event: FormEvent) => {
-		event.preventDefault();
+	const begin = async () => {
+		setBusy(true);
+		setError(null);
 		try {
-			// An unchanged name is not checked when it is saved, and the first one is empty.
-			if (name === '') throw { code: 'invalid', message: 'Choose a name first.', field: 'player_name' };
-			await saveSettings({ player_name: name });
-			close();
+			const next = await api.beginSignIn();
+			// Closed while the code was on its way.
+			if (closed.current) return void api.cancelSignIn();
+			setCode(next);
+			const account = await api.finishSignIn();
+			app.set({ account });
+			showAccount(false);
+			showToast(`Signed in as ${account.name}`);
 			if (playNext) await play(playNext);
 		} catch (problem) {
-			setError(toAppError(problem));
+			if (!closed.current) setError(toAppError(problem).message);
+		} finally {
+			setCode(null);
+			setBusy(false);
 		}
 	};
 
+	const openPage = () =>
+		attempt(async () => {
+			await navigator.clipboard.writeText(code?.code ?? '');
+			await api.openSignInPage();
+		});
+
 	return (
-		<Dialog narrow title={saved ? 'Change player name' : 'Play in offline mode'} onClose={close}>
-			<form onSubmit={submit}>
-				<div className="dialog-body">
-					<OfflineNote />
-					<Field label="Player name" error={error?.message}>
-						{(ids) => (
-							<input
-								{...ids}
-								type="text"
-								className="text"
-								autoFocus
-								autoComplete="off"
-								spellCheck={false}
-								maxLength={16}
-								value={name}
-								onChange={(event) => setName(event.target.value)}
-							/>
-						)}
-					</Field>
-					<p className="quiet">
-						{saved
-							? 'Minecraft takes another name, or other capital letters, for another player. Inventories and progress can stay with the old name.'
-							: '3 to 16 letters, digits or underscores. Worlds remember you by this name.'}
+		<Dialog narrow title="Sign in with Microsoft" onClose={close}>
+			<div className="dialog-body">
+				{code ? (
+					<div role="status">
+						<p>Type this code on Microsoft's page and sign in there:</p>
+						<p className="sign-in-code">{code.code}</p>
+						<p className="quiet">{code.page}. Frost goes on by itself once you are done.</p>
+					</div>
+				) : (
+					<>
+						<p>
+							Use the account that owns Minecraft: Java Edition. You sign in on Microsoft's page in your
+							browser, so Frost never sees your password.
+						</p>
+						<p>After signing in once, you can also play offline.</p>
+					</>
+				)}
+				{error && (
+					<p className="field-error" role="alert">
+						{error}
 					</p>
-				</div>
-				<footer>
-					<Button look="quiet" onClick={close}>
-						Cancel
+				)}
+			</div>
+			<footer>
+				<Button look="quiet" onClick={close}>
+					Cancel
+				</Button>
+				{code ? (
+					<Button look="primary" onClick={() => void openPage()}>
+						Copy code and open page
 					</Button>
-					<Button look="primary" type="submit">
-						{playNext ? 'Save and play' : 'Save'}
+				) : (
+					<Button look="primary" disabled={busy} onClick={() => void begin()}>
+						{busy ? 'Asking Microsoft' : error ? 'Try again' : 'Get a code'}
 					</Button>
-				</footer>
-			</form>
+				)}
+			</footer>
 		</Dialog>
 	);
 }

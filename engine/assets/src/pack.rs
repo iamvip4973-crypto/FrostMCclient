@@ -150,7 +150,9 @@ impl Pack {
     /// Adds an archive and the mods inside it.
     fn add(&mut self, source: Box<dyn Source>, depth: u32) -> Result<(), String> {
         let mut jar = ZipArchive::new(source).map_err(|e| e.to_string())?;
-        let inner = |n: &String| depth < 4 && n.starts_with("META-INF/jars/") && n.ends_with(".jar");
+        // Fabric's place and that of NeoForge and Forge.
+        let is_place = |n: &str| n.starts_with("META-INF/jars/") || n.starts_with("META-INF/jarjar/");
+        let inner = |n: &String| depth < 4 && is_place(n) && n.ends_with(".jar");
         for name in names(&jar).filter(inner).collect::<Vec<_>>() {
             if let Some(bytes) = read(&mut jar, &name) {
                 self.add(Box::new(Cursor::new(bytes)), depth + 1).map_err(|e| format!("{name}: {e}"))?;
@@ -181,7 +183,7 @@ impl Pack {
         let mut layer = Layer { files, roots: vec![String::new()], models: HashSet::new() };
         let about = layer.raw("pack.mcmeta").ok_or_else(|| failed("there is no pack.mcmeta in it".into()))?;
         let about = about.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&about);
-        let about: Value = serde_json::from_slice(about).map_err(|e| failed(format!("pack.mcmeta: {e}")))?;
+        let about: Value = read_json(about).map_err(|e| failed(format!("pack.mcmeta: {e}")))?;
         let own = self.format();
         let fits = |json: &Value| formats(json).is_some_and(|[first, last]| (first..=last).contains(&own));
         for overlay in about["overlays"]["entries"].as_array().into_iter().flatten().filter(|o| fits(o)) {
@@ -220,7 +222,7 @@ impl Pack {
     }
 
     pub fn json(&mut self, path: &str) -> Option<Value> {
-        serde_json::from_slice(&self.read(path)?).ok()
+        read_json(&self.read(path)?).ok()
     }
 
     /// The files with this path of all mods, and Minecraft's first.
@@ -238,7 +240,7 @@ impl Pack {
                     let space = name.strip_prefix(&root).and_then(|n| n.strip_prefix("assets/"));
                     let space = space.and_then(|n| n.strip_suffix(path)).and_then(|n| n.strip_suffix('/'));
                     let Some(space) = space.filter(|s| !s.contains('/')) else { continue };
-                    let json = layer.raw(name).and_then(|b| serde_json::from_slice(&b).ok());
+                    let json = layer.raw(name).and_then(|b| read_json(&b).ok());
                     found.extend(json.map(|j| (space.to_owned(), j)));
                 }
             }
@@ -256,7 +258,7 @@ impl Pack {
                     let id = file.strip_prefix(&root).and_then(|n| n.strip_prefix("assets/"));
                     let id = id.and_then(|n| n.strip_suffix(".json")).and_then(|n| n.split_once("/font/"));
                     let Some((space, name)) = id.filter(|(space, _)| !space.contains('/')) else { continue };
-                    let json: Option<Value> = layer.raw(file).and_then(|b| serde_json::from_slice(&b).ok());
+                    let json: Option<Value> = layer.raw(file).and_then(|b| read_json(&b).ok());
                     let own = json.and_then(|j| Some(j["providers"].as_array()?.clone())).unwrap_or_default();
                     let id = format!("{space}:{name}");
                     fonts.entry(local(&id).to_owned()).or_default().splice(0..0, own);
@@ -281,6 +283,11 @@ impl Pack {
         };
         self.layers.iter().any(|l| l.names().into_iter().any(thing))
     }
+}
+
+/// Some editors put a mark in front of the text, which Minecraft skips too.
+fn read_json(bytes: &[u8]) -> serde_json::Result<Value> {
+    serde_json::from_slice(bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes))
 }
 
 /// From the head of a PNG file.
@@ -317,7 +324,11 @@ mod tests {
             [("assets/minecraft/items/a.json", b"1"), ("assets/minecraft/lang/en_us.json", b"\"game\"")];
         std::fs::write(&game, jar(&files)).unwrap();
         let inner = jar(&[("assets/x/models/block/b.json", b"2"), ("assets/x/lang/en_us.json", b"\"mod\"")]);
-        std::fs::write(&some_mod, jar(&[("META-INF/jars/inner.jar", &inner), ("assets/minecraft/items/a.json", b"3")])).unwrap();
+        std::fs::write(
+            &some_mod,
+            jar(&[("META-INF/jars/inner.jar", &inner), ("assets/minecraft/items/a.json", b"\xEF\xBB\xBF3")]),
+        )
+        .unwrap();
 
         let mut pack = Pack::open(&game, &[]).unwrap();
         assert_eq!((pack.json("items/a.json"), pack.json("models/x:block/b.json")), (Some(1.into()), None));
