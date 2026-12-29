@@ -755,7 +755,11 @@ mod tests {
         let accounts = world.open();
         accounts.begin().await.unwrap();
         let stop = async {
-            tokio::time::sleep(Duration::from_millis(100)).await;
+            // Until Microsoft was asked once. A fixed time is too short on a busy computer.
+            let end = Instant::now() + Duration::from_secs(30);
+            while world.server.count("/ms/token", 400) == 0 && Instant::now() < end {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
             accounts.cancel();
         };
         let (done, ()) = tokio::join!(accounts.finish(), stop);

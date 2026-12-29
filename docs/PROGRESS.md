@@ -6,6 +6,12 @@ did not observe.
 
 ---
 
+## 2026-12-29 · A sign-in test that failed on a busy computer (branch `claude/project-thread-kj7b3y`)
+
+The public build of 0be3021 failed in the launcher's Rust tests, its log was not read. On the owner's PC under load `waiting_can_be_cancelled` failed in 25 of 49 runs: it cancelled after 100 ms, before
+the first answer. It now waits for that answer. The build shows failed launcher tests as annotations, which need no sign-in to read.
+2026-12-29, i5-7400, Windows 10, under load: that group of tests passed 85 of 85 times, all 125 launcher tests twice. Clippy and format are clean.
+
 ## 2026-12-29 · Sign-in and corrected pages for the public repository (branch `claude/project-thread-kj7b3y`)
 
 - Merged `claude/project-thread-rbh0be` (4ad07e6). Two decisions have new numbers: open source is ADR-0065, the website ADR-0066.

@@ -158,7 +158,13 @@ jobs:
 
       - name: Rust tests
         working-directory: launcher/src-tauri
-        run: cargo test --locked
+        shell: bash
+        # Without a sign-in GitHub shows annotations, but not the log.
+        run: |
+          cargo test --locked 2>&1 | tee "$RUNNER_TEMP/tests.txt" || {
+            grep -A3 "panicked at" "$RUNNER_TEMP/tests.txt" | sed 's/^/::error::/'
+            exit 1
+          }
 
       - name: Build the launcher
         run: npm run app:build
